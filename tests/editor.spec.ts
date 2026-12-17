@@ -145,7 +145,7 @@ test("export check lists empty requests that jump to, focus and flash each note"
   await check.getByRole("button", { name: "Go to Region note 2" }).click();
   await expect(markers.nth(1)).toBeVisible();
   await expect(page.locator("#comment-popover")).toBeVisible();
-  await expect(page.locator("#popover-title")).toHaveText(/^2 · /);
+  await expect(page.locator("#popover-title .title-index")).toHaveText("2");
   await expect(page.locator("#popover-comment")).toBeFocused();
   await expect(page.locator("#canvas")).toHaveAttribute("data-flashing", /.+/);
   if (process.env.REDPEN_SHOTS) await page.screenshot({ path: `${process.env.REDPEN_SHOTS}/2-after-click.png` });
@@ -157,7 +157,7 @@ test("export check lists empty requests that jump to, focus and flash each note"
   await page.keyboard.type("右下角改成圓角");
   await expect(check).toContainText("1 request still empty");
   await check.getByRole("button", { name: "Go to Region note 1" }).click();
-  await expect(page.locator("#popover-title")).toHaveText(/^1 · /);
+  await expect(page.locator("#popover-title .title-index")).toHaveText("1");
   await expect(page.locator("#popover-comment")).toBeFocused();
   await page.keyboard.type("左上角加 logo");
   await expect(check).toBeHidden();
@@ -194,7 +194,7 @@ test("export jumps straight to a single empty note, focuses it and flashes it", 
   await page.getByRole("button", { name: "Export for Agent", exact: true }).click();
   await expect(page.locator("#export-check")).toBeHidden();
   await expect(page.locator(".comment-marker").nth(1)).toBeVisible();
-  await expect(page.locator("#popover-title")).toHaveText(/^2 · /);
+  await expect(page.locator("#popover-title .title-index")).toHaveText("2");
   await expect(page.locator("#popover-comment")).toBeFocused();
   await expect(page.locator("#canvas")).toHaveAttribute("data-flashing", /.+/);
   if (process.env.REDPEN_SHOTS) await page.screenshot({ path: `${process.env.REDPEN_SHOTS}/6-single-after-export.png` });

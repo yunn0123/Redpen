@@ -722,7 +722,7 @@ function dragBackground(node: Konva.Image, entry: Background, outline: Konva.Rec
     const dx = node.x() - entry.x, dy = node.y() - entry.y;
     owned.forEach(child => { const origin = child.getAttr("dragOrigin") as Point; child.position({ x: origin.x + dx, y: origin.y + dy }); });
     const blocked = backgrounds().some(other => other.id !== entry.id && rectsOverlap(other, { ...entry, x: node.x(), y: node.y() }));
-    outline.setAttrs({ x: node.x(), y: node.y(), stroke: blocked ? "#e5484d" : "#5fd6bd", dash: blocked ? [8 / scene.scaleX(), 6 / scene.scaleX()] : [] });
+    outline.setAttrs({ x: node.x(), y: node.y(), stroke: blocked ? "#e5484d" : selectionColor(), dash: blocked ? [8 / scene.scaleX(), 6 / scene.scaleX()] : [] });
     node.opacity(blocked ? .55 : 1);
     canvas.dataset.backgroundBlocked = String(blocked);
     positionComments(); layer.batchDraw();
@@ -759,7 +759,7 @@ function setTool(next: Tool): void {
     note: "Draw a region and describe what you want to change", cover: "Draw a cover, then choose its fill color", crop: "Select a region of the original, then drag the copy to a new position",
     image: "Add an image object", comment: "A general request without a specific location",
     arrow: "Drag an arrow to point to a location or show movement", text: "Click to add text", stamp: "Click to add a placeholder, then describe or sketch the icon in the sidebar", outline: "Draw an outline to highlight an area; no annotation needed",
-    eyedropper: "Click the screenshot to sample a color · Select an annotation first to recolor it or add the color to its request",
+    eyedropper: "Click the screenshot to sample a color. Select an annotation first to recolor it or add the color to its request.",
   };
   el("hint").textContent = hints[tool];
   render();
@@ -880,7 +880,7 @@ function renderColorSample(): void {
   apply.title = targets.length ? `Recolor ${targets.length > 1 ? `${targets.length} selected objects` : "the selected annotation"}` : "Select an annotation to recolor it";
   insert.disabled = !item;
   insert.textContent = item ? `Insert into comment ${project!.items.indexOf(item) + 1}` : "Paste into any comment";
-  insert.title = item ? "Insert the HEX at the comment's last cursor position" : "Already copied · select a request to insert with one click";
+  insert.title = item ? "Insert the HEX at the comment's last cursor position" : "Already copied. Select a request to insert with one click.";
 }
 
 function closeColorSample(): void { sample = undefined; el("color-sample").hidden = true; el("color-loupe").hidden = true; }
@@ -1140,7 +1140,7 @@ function renderExportCheck(): void {
     const button = document.createElement("button");
     button.dataset.requestId = item.id;
     const number = document.createElement("span"); number.textContent = String(items.indexOf(item) + 1).padStart(2, "0");
-    const label = document.createElement("span"); label.textContent = item.kind === "comment" ? "General request" : item.component ? `Component note · ${item.component}` : kindNames[item.kind];
+    const label = document.createElement("span"); label.textContent = item.kind === "comment" ? "General request" : item.component ? `Component note: ${item.component}` : kindNames[item.kind];
     button.append(number, label);
     button.setAttribute("aria-label", `Go to ${label.textContent} ${items.indexOf(item) + 1}`);
     // Keep field blur from re-rendering this list before the click lands.
@@ -1193,11 +1193,11 @@ function revealRequest(id: string): void {
   flashItem(item);
 }
 
-/** Export all content at original pixel scale, with transparent space and an explicit origin offset. */
 function setExportDisabled(disabled: boolean): void {
   for (const id of ["export", "export-here"]) el<HTMLButtonElement>(id).disabled = disabled;
 }
 
+/** Export all content at original pixel scale, with transparent space and an explicit origin offset. */
 async function exportImage(here = false): Promise<void> {
   if (!project || !screenshot || exporting || fatal) return;
   flushFields();
