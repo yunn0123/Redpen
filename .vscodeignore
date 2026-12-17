@@ -21,3 +21,7 @@ docs/images/*.prompt.txt
 
 # User-provided design instructions are not extension assets.
 redpen.svg
+# README media is served from GitHub; the packaged README links there.
+docs/images/*.gif
+docs/images/redpen-compare.png
+docs/images/redpen-export.png
