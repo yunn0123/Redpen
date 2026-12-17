@@ -5,7 +5,7 @@ import { addBackground, replaceBackground, attachReference, DEFAULT_HANDOFF_PROM
 
 declare global {
   interface Window {
-    redpenTest: { project: Project; deliveredProject?: Project; exports: { svg: string; png: string; markdown: string; width: number; height: number }[]; pastedImages: string[]; copiedPrompt?: string };
+    redpenTest: { project: Project; deliveredProject?: Project; exports: { svg: string; png: string; markdown: string; width: number; height: number }[]; pastedImages: string[]; copiedPrompt?: string; copiedText?: string };
   }
 }
 
@@ -61,6 +61,7 @@ window.acquireVsCodeApi = () => ({
       case "copyPrompt":
         window.redpenTest.copiedPrompt = (localStorage.getItem("handoff-prompt") ?? DEFAULT_HANDOFF_PROMPT).replaceAll("{svgPath}", "/demo/redpen.svg");
         window.postMessage({ type: "promptCopied" }, location.origin); break;
+      case "copyText": window.redpenTest.copiedText = message.text; break;
       case "paste": {
         try {
           window.redpenTest.pastedImages.push(message.image);

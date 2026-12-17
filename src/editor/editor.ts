@@ -5,10 +5,11 @@ import { createMotionPreview } from "./motion-preview";
 import { toolbarOrder, type ToolbarOrder } from "../toolbar";
 import { DEFAULT_HANDOFF_PROMPT, MAX_IMAGE_BYTES, MAX_ITEMS, MAX_PIXELS, MAX_REFERENCES, kindNames, parseProject, projectBackgrounds, setBackgrounds, selectionRect, type Background, type Item, type Kind, type Project, type Rect } from "../model";
 import { iconLibrary, componentLibrary, toolbarIcons } from "./library";
+import { appendLine, colorRequest, rgbText, rgbToHex, type Rgb } from "../color";
 import "./editor.css";
 
 declare global { interface Window { acquireVsCodeApi: () => { postMessage: (message: unknown) => void } } }
-type Tool = "select" | "pan" | Kind;
+type Tool = "select" | "pan" | "eyedropper" | Kind;
 type Point = { x: number; y: number };
 const host = window.acquireVsCodeApi();
 /** Icons are fixed markup; user-supplied content is always assigned through textContent or value. */
@@ -23,6 +24,7 @@ function action(id: string, label: string, glyph: string): string {
 const tools: [Tool, string, string][] = [
   ["select", "Select", "V"], ["pan", "Pan", "H"], ["note", "Annotate", "N"], ["cover", "Cover", "M"],
   ["crop", "Copy region", "C"], ["arrow", "Arrow", "A"], ["text", "Text", "T"], ["stamp", "Icon", "I"], ["outline", "Outline", "R"],
+  ["eyedropper", "Eyedropper", "E"],
 ];
 const app = document.querySelector<HTMLDivElement>("#app")!;
 app.innerHTML = `
@@ -40,6 +42,16 @@ app.innerHTML = `
       <label for="popover-comment">Request<textarea id="popover-comment" maxlength="8000" rows="2" placeholder="Describe what should change…"></textarea></label>
       <div id="popover-references" class="reference-list"></div>
       <div class="request-actions">${action("popover-add-library", "Components & motions", "components")}${action("popover-add-reference", "Add reference image", "image")}${action("popover-details", "More options", "sidebar")}</div>
+    </section>
+    <div id="color-loupe" aria-hidden="true" hidden><span class="color-swatch"></span><code></code></div>
+    <section id="color-sample" role="dialog" aria-modal="false" aria-labelledby="color-sample-title" hidden>
+      <div class="popover-heading"><strong id="color-sample-title">Sampled color</strong><button id="color-sample-close" aria-label="Close sampled color">${icon("close")}</button></div>
+      <div class="color-sample-body"><span id="color-sample-swatch" class="color-swatch"></span><div class="color-values">
+        <button id="copy-hex" class="color-value" aria-label="Copy HEX"><code id="color-hex"></code>${icon("copy")}</button>
+        <button id="copy-rgb" class="color-value" aria-label="Copy RGB"><code id="color-rgb"></code>${icon("copy")}</button>
+      </div></div>
+      <small id="color-point" class="field-hint"></small>
+      <div class="color-sample-actions"><button id="apply-color" class="primary">Apply to selection</button><button id="color-to-request">Add to request</button></div>
     </section>
   </section><aside id="sidebar" aria-label="Requests" hidden><div class="aside-heading"><h2>Requests</h2><div class="request-heading-actions"><span id="save-status" role="img" aria-label="Saved" title="Saved">${icon("saved")}</span><span id="save-hint" class="sr-only" aria-live="polite">Saved</span><button id="add-comment" aria-label="Add general request" title="Add a request without a specific location">${icon("plus")}</button><span id="count">0</span></div></div><p id="selection-summary" hidden></p><button id="delete-many" hidden>Delete selected objects</button><section id="background-actions" hidden><p id="background-hint">Background selected. Its position is locked; annotations remain when replaced or deleted.</p><button id="replace-background">Replace background</button><button id="delete-background">Delete background</button></section>
     <section id="inspector" hidden><div class="inspector-heading"><strong id="selection-title"></strong><button id="delete" class="danger" title="Delete object" aria-label="Delete object">${icon("trash")}</button></div>
@@ -118,6 +130,7 @@ let handoffPrompt = DEFAULT_HANDOFF_PROMPT;
 let stroke: { id: string; pointerId: number; points: number[] } | undefined;
 let gesture: { start: Point; current: Point; preview: Konva.Shape; kind: Kind; background?: Background } | undefined;
 let pan: { start: Point; origin: Point } | undefined;
+let sample: { rgb: Rgb; point: Point } | undefined;
 let space = false;
 let copyTimer: ReturnType<typeof setTimeout>;
 let scratchDraft = true;
@@ -490,6 +503,7 @@ function renderComments(): void {
 /** The inspector and list expose all annotations to keyboard and assistive technology users. */
 function renderInspector(): void {
   const item = selected();
+  renderColorSample();
   el("count").textContent = String(project?.items.length ?? 0);
   el("notes-empty").hidden = Boolean(project?.items.length);
   el("inspector").hidden = !item;
@@ -699,6 +713,7 @@ function setTool(next: Tool): void {
   flushFields();
   cancelGesture();
   tool = next; repeatTool = undefined;
+  if (tool !== "eyedropper") closeColorSample();
   pendingComponent = undefined; pendingMotion = undefined;
   document.querySelectorAll<HTMLButtonElement>("[data-tool]").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.tool === tool)));
   canvas.style.cursor = tool === "pan" ? "grab" : tool === "select" ? "default" : "crosshair";
@@ -707,6 +722,7 @@ function setTool(next: Tool): void {
     note: "Draw a region and describe what you want to change", cover: "Draw a cover, then choose its fill color", crop: "Select a region of the original, then drag the copy to a new position",
     image: "Add an image object", comment: "A general request without a specific location",
     arrow: "Drag an arrow to point to a location or show movement", text: "Click to add text", stamp: "Click to add a placeholder, then describe or sketch the icon in the sidebar", outline: "Draw an outline to highlight an area; no annotation needed",
+    eyedropper: "Click the screenshot to sample a color · Select an annotation first to recolor it or add the color to its request",
   };
   el("hint").textContent = hints[tool];
   render();
@@ -761,18 +777,80 @@ function cancelGesture(): void {
   marquee?.preview.destroy(); marquee = undefined; moving = undefined; layer.batchDraw();
 }
 
+const sampler = document.createElement("canvas"); sampler.width = sampler.height = 1;
+const samplerContext = sampler.getContext("2d", { willReadFrequently: true })!;
+
+/** Read one original screenshot pixel, independent of zoom and of annotations drawn above it. */
+function pixelAt(point: Point, offset = 0): Rgb | undefined {
+  const background = backgrounds().find(image => point.x >= image.x && point.x <= image.x + image.width && point.y >= image.y && point.y <= image.y + image.height);
+  const image = background && assets.get(background.asset);
+  if (!background || !image) return;
+  try {
+    const x = Math.max(0, Math.min(image.naturalWidth - 1, Math.floor((point.x - background.x + offset) * image.naturalWidth / background.width)));
+    const y = Math.max(0, Math.min(image.naturalHeight - 1, Math.floor((point.y - background.y + offset) * image.naturalHeight / background.height)));
+    samplerContext.clearRect(0, 0, 1, 1);
+    samplerContext.drawImage(image, x, y, 1, 1, 0, 0, 1, 1);
+    const [r, g, b] = samplerContext.getImageData(0, 0, 1, 1).data;
+    return { r, g, b };
+  } catch { return; }
+}
+
 /** Sample a nearby background pixel as a useful initial cover color. */
 function backgroundColor(rect: Rect): string {
-  try {
-    const sample = document.createElement("canvas"); sample.width = sample.height = 1;
-    const context = sample.getContext("2d")!;
-    const background = backgrounds().find(image => rect.x >= image.x && rect.x <= image.x + image.width && rect.y >= image.y && rect.y <= image.y + image.height);
-    if (!background) return "#ffffff";
-    const image = assets.get(background.asset)!;
-    context.drawImage(image, Math.max(0, (rect.x - background.x - 1) * image.naturalWidth / background.width), Math.max(0, (rect.y - background.y - 1) * image.naturalHeight / background.height), 1, 1, 0, 0, 1, 1);
-    const data = context.getImageData(0, 0, 1, 1).data;
-    return `#${Array.from(data.slice(0, 3)).map(channel => channel.toString(16).padStart(2, "0")).join("")}`;
-  } catch { return "#ffffff"; }
+  const rgb = pixelAt(rect, -1);
+  return rgb ? rgbToHex(rgb) : "#ffffff";
+}
+
+/** Items whose stroke or fill color is user-editable. */
+function colorable(item: Item): boolean { return !["crop", "image", "comment"].includes(item.kind); }
+
+/** Follow the cursor with the color under it so users can aim before clicking. */
+function updateLoupe(): void {
+  const loupe = el("color-loupe"), screen = stage.getPointerPosition();
+  const rgb = screen && !pan && !space ? pixelAt(pointer()) : undefined;
+  loupe.hidden = !rgb;
+  if (!rgb || !screen) return;
+  const hex = rgbToHex(rgb);
+  loupe.querySelector<HTMLElement>(".color-swatch")!.style.background = hex;
+  loupe.querySelector("code")!.textContent = hex;
+  loupe.style.left = `${Math.min(stage.width() - 110, screen.x + 16)}px`; loupe.style.top = `${Math.min(stage.height() - 36, screen.y + 16)}px`;
+}
+
+/** Pin the clicked color; the eyedropper stays active so several colors can be compared. */
+function pickColor(point: Point): void {
+  const rgb = pixelAt(point);
+  if (!rgb) { toast("Click on a screenshot to sample its color."); return; }
+  sample = { rgb, point };
+  el("color-loupe").hidden = true;
+  const hex = rgbToHex(rgb), card = el("color-sample");
+  el("color-sample-swatch").style.background = hex;
+  el("color-hex").textContent = hex; el("color-rgb").textContent = rgbText(rgb);
+  el("color-point").textContent = `x=${Math.floor(point.x)}, y=${Math.floor(point.y)} · original screenshot pixel`;
+  renderColorSample();
+  card.hidden = false;
+  const screen = stage.getPointerPosition() ?? { x: 0, y: 0 };
+  const left = screen.x + 20 + card.offsetWidth <= stage.width() - 8 ? screen.x + 20 : screen.x - card.offsetWidth - 20;
+  card.style.left = `${Math.max(8, left)}px`;
+  card.style.top = `${Math.max(72, Math.min(stage.height() - card.offsetHeight - 8, screen.y - 20))}px`;
+}
+
+/** Actions follow the current selection, so selecting another object updates what they target. */
+function renderColorSample(): void {
+  if (el("color-sample").hidden && !sample) return;
+  const targets = project?.items.filter(item => selectedIds.has(item.id) && colorable(item)) ?? [];
+  const apply = el<HTMLButtonElement>("apply-color"), request = el<HTMLButtonElement>("color-to-request");
+  apply.disabled = !targets.length;
+  apply.textContent = targets.length > 1 ? `Apply to ${targets.length} objects` : "Apply to selection";
+  apply.title = targets.length ? "Use this color for the selected annotation" : "Select an annotation first, then sample a color";
+  request.disabled = !selected();
+  request.title = selected() ? "Write this color into the selected request for your agent" : "Select one request first";
+}
+
+function closeColorSample(): void { sample = undefined; el("color-sample").hidden = true; el("color-loupe").hidden = true; }
+
+function copyColor(text: string, label: string): void {
+  host.postMessage({ type: "copyText", text });
+  toast(`${label} ${text} copied.`);
 }
 
 /** New objects immediately become selected, while their request field accepts typing. */
@@ -812,8 +890,9 @@ stage.on("mousedown touchstart", event => {
   if (mouse.button === 2) return;
   const point = pointer();
   if (tool === "pan" || space || mouse.button === 1) {
-    event.evt.preventDefault(); pan = { start: stage.getPointerPosition()!, origin: scene.position() }; canvas.style.cursor = "grabbing"; return;
+    event.evt.preventDefault(); pan = { start: stage.getPointerPosition()!, origin: scene.position() }; canvas.style.cursor = "grabbing"; el("color-loupe").hidden = true; return;
   }
+  if (tool === "eyedropper") { event.evt.preventDefault(); flushFields(); pickColor(point); return; }
   if (tool === "select" && repeatTool && !mouse.metaKey && !mouse.ctrlKey && (event.target === stage || event.target.hasName("background"))) {
     setTool(repeatTool); selectItems([]); renderInspector();
   }
@@ -844,6 +923,7 @@ stage.on("mousedown touchstart", event => {
 
 /** Motion updates visual transforms only, avoiding repeated JSON serialization and image decoding. */
 stage.on("mousemove touchmove", event => {
+  if (tool === "eyedropper") updateLoupe();
   if (pan) {
     event.evt.preventDefault(); const point = stage.getPointerPosition()!;
     viewport(scene.scaleX(), { x: pan.origin.x + point.x - pan.start.x, y: pan.origin.y + point.y - pan.start.y }); return;
@@ -1298,6 +1378,25 @@ el("redo").addEventListener("click", () => { flushFields(); host.postMessage({ t
 el("comment").addEventListener("change", flushFields);
 el("display-text").addEventListener("change", flushFields);
 el("color").addEventListener("change", () => { const item = selected(); if (item) { item.color = el<HTMLInputElement>("color").value; commit(); } });
+el("color-sample-close").addEventListener("click", () => { closeColorSample(); canvas.focus(); });
+el("copy-hex").addEventListener("click", () => { if (sample) copyColor(rgbToHex(sample.rgb), "HEX"); });
+el("copy-rgb").addEventListener("click", () => { if (sample) copyColor(rgbText(sample.rgb), "RGB"); });
+el("apply-color").addEventListener("click", () => {
+  flushFields();
+  const targets = project?.items.filter(item => selectedIds.has(item.id) && colorable(item)) ?? [];
+  if (!sample || !targets.length || fatal) return;
+  for (const item of targets) item.color = rgbToHex(sample.rgb);
+  commit(); toast(`Applied ${rgbToHex(sample.rgb)} to ${targets.length === 1 ? "the selected object" : `${targets.length} objects`}.`);
+});
+el("color-to-request").addEventListener("click", () => {
+  flushFields();
+  const item = selected();
+  if (!sample || !item || fatal) return;
+  item.comment = appendLine(item.comment, colorRequest(sample.rgb, sample.point)).slice(0, 8000);
+  if (popoverId === item.id) el<HTMLTextAreaElement>("popover-comment").value = item.comment;
+  commit(); showSidebar(true); toast("Color added to the request; it will be included in the export.");
+});
+canvas.addEventListener("mouseleave", () => { el("color-loupe").hidden = true; });
 el("stamp").addEventListener("change", () => { const item = selected(); if (item) { item.text = el<HTMLSelectElement>("stamp").value; commit(); } });
 
 /** Preserve native text-field shortcuts while supporting object movement and document history. */

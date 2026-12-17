@@ -382,6 +382,9 @@ class RedpenEditor implements vscode.CustomTextEditorProvider {
             if (!lastExport) throw new Error("Export an SVG first, then copy the handoff prompt with its file path.");
             await vscode.env.clipboard.writeText(this.handoff(lastExport));
             await webview.postMessage({ type: "promptCopied" }); break;
+          case "copyText":
+            if (typeof message.text !== "string" || !message.text || message.text.length > 200) throw new Error("Nothing to copy.");
+            await vscode.env.clipboard.writeText(message.text); break;
           case "import": {
             const source = (await vscode.window.showOpenDialog({ canSelectMany: false, filters: { Screenshots: ["png", "jpg", "jpeg", "webp", "svg"] }, title: "redpen: Import screenshot or SVG" }))?.[0];
             if (source) { if (/\.svg$/i.test(source.path)) await this.create(source); else await insert(await this.readScreenshot(source)); }

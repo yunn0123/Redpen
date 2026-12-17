@@ -1,6 +1,6 @@
 /** Store control IDs rather than DOM markup; new controls append to older saved orders. */
 export const toolbarGroups = {
-  drawing: ["select", "pan", "note", "cover", "crop", "arrow", "text", "stamp", "outline", "components", "new-image", "settings-open"],
+  drawing: ["select", "pan", "note", "cover", "crop", "arrow", "text", "stamp", "outline", "eyedropper", "components", "new-image", "settings-open"],
   actions: ["undo", "redo", "import", "export", "export-here", "toggle-sidebar"],
 };
 export type ToolbarOrder = { drawing: string[]; actions: string[] };
