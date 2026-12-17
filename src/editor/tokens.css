@@ -23,6 +23,7 @@
   --rp-fg-subtle: color-mix(in srgb, var(--rp-fg) 45%, var(--rp-bg));
   --rp-border: color-mix(in srgb, var(--rp-fg) 13%, transparent);
   --rp-border-strong: color-mix(in srgb, var(--rp-fg) 24%, transparent);
+  --rp-border-focus: color-mix(in srgb, var(--rp-fg) 50%, transparent);
   --rp-hover: color-mix(in srgb, var(--rp-fg) 8%, transparent);
   --rp-pressed: color-mix(in srgb, var(--rp-fg) 13%, transparent);
   --rp-accent-soft: color-mix(in srgb, var(--rp-accent) 14%, transparent);

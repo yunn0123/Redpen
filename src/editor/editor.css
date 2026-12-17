@@ -97,7 +97,9 @@ aside { width: 100%; height: calc(100vh - 78px); overflow-y: auto; padding: var(
 label { display: flex; flex-direction: column; gap: 6px; margin: 0 0 var(--rp-space-3); font-size: var(--rp-text-xs); font-weight: var(--rp-weight-medium); color: var(--rp-fg-muted); }
 input:not([type="color"]), textarea, select { width: 100%; border: 1px solid var(--rp-border-strong); border-radius: var(--rp-radius-sm); background: var(--rp-input-bg); color: var(--rp-input-fg); padding: 7px 10px; font-size: var(--rp-text-sm); font-weight: 400; box-shadow: var(--rp-shadow-xs); transition: border-color var(--rp-duration) ease, box-shadow var(--rp-duration) ease; }
 input:not([type="color"]):hover, textarea:hover, select:hover { border-color: color-mix(in srgb, var(--rp-fg) 34%, transparent); }
-input:focus-visible, textarea:focus-visible, select:focus-visible { outline: none; border-color: var(--rp-focus); box-shadow: 0 0 0 3px var(--rp-accent-ring); }
+/* Typing fields only darken their neutral border on focus; no accent ring or browser outline. */
+input:focus, textarea:focus, select:focus { outline: none; }
+input:not([type="color"]):focus, textarea:focus, select:focus { border-color: var(--rp-border-focus); box-shadow: var(--rp-shadow-xs); }
 textarea { resize: vertical; min-height: 96px; line-height: var(--rp-leading); }
 textarea::placeholder, input::placeholder { color: var(--rp-fg-subtle); opacity: 1; }
 input[type="color"] { border: 1px solid var(--rp-border); border-radius: var(--rp-radius-xs); width: 32px; height: 25px; padding: 2px; background: var(--rp-input-bg); cursor: pointer; }
