@@ -1,0 +1,119 @@
+/*
+ * Design tokens for the redpen canvas. Every color, radius, space, type size and shadow used by
+ * editor.css comes from here. Colors are derived from VS Code theme variables so the editor follows
+ * Light, Dark and High Contrast themes; the hex values are only fallbacks for the browser preview.
+ */
+:root {
+  /* Base palette from the active VS Code theme. */
+  --rp-bg: var(--vscode-editor-background, #1f1f1f);
+  --rp-fg: var(--vscode-foreground, #d4d4d8);
+  --rp-accent: var(--vscode-button-background, #0078d4);
+  --rp-accent-hover: var(--vscode-button-hoverBackground, #026ec1);
+  --rp-accent-fg: var(--vscode-button-foreground, #ffffff);
+  --rp-accent-text: var(--vscode-textLink-foreground, #4daafc);
+  --rp-focus: var(--vscode-focusBorder, #0078d4);
+  --rp-danger: var(--vscode-errorForeground, #f85149);
+  --rp-input-bg: var(--vscode-input-background, var(--rp-surface));
+  --rp-input-fg: var(--vscode-input-foreground, var(--rp-fg));
+  /* Canvas selection handles are drawn by Konva and need a plain color value. */
+  --rp-selection: var(--vscode-focusBorder, #0078d4);
+
+  /* Derived neutrals: one formula for every theme keeps layers consistent. */
+  --rp-fg-muted: color-mix(in srgb, var(--rp-fg) 64%, var(--rp-bg));
+  --rp-fg-subtle: color-mix(in srgb, var(--rp-fg) 45%, var(--rp-bg));
+  --rp-border: color-mix(in srgb, var(--rp-fg) 13%, transparent);
+  --rp-border-strong: color-mix(in srgb, var(--rp-fg) 24%, transparent);
+  --rp-hover: color-mix(in srgb, var(--rp-fg) 8%, transparent);
+  --rp-pressed: color-mix(in srgb, var(--rp-fg) 13%, transparent);
+  --rp-accent-soft: color-mix(in srgb, var(--rp-accent) 14%, transparent);
+  --rp-accent-softer: color-mix(in srgb, var(--rp-accent) 7%, transparent);
+  --rp-accent-ring: color-mix(in srgb, var(--rp-focus) 28%, transparent);
+  --rp-danger-soft: color-mix(in srgb, var(--rp-danger) 12%, transparent);
+
+  /* Layers (dark default): a recessed canvas with raised panels. */
+  --rp-canvas: color-mix(in srgb, var(--rp-bg) 86%, #000);
+  --rp-canvas-dot: color-mix(in srgb, var(--rp-fg) 12%, transparent);
+  --rp-surface: color-mix(in srgb, var(--rp-bg) 95%, var(--rp-fg));
+  --rp-surface-raised: color-mix(in srgb, var(--rp-bg) 91%, var(--rp-fg));
+  --rp-well: color-mix(in srgb, var(--rp-bg) 90%, var(--rp-fg));
+  --rp-backdrop: color-mix(in srgb, #000 55%, transparent);
+  --rp-tooltip-bg: #2b2b30;
+  --rp-tooltip-fg: #f4f4f5;
+
+  /* Shape and depth. */
+  --rp-radius-xs: 4px;
+  --rp-radius-sm: 6px;
+  --rp-radius-md: 8px;
+  --rp-radius-lg: 10px;
+  --rp-radius-xl: 12px;
+  --rp-radius-pill: 999px;
+  --rp-shadow-xs: 0 1px 2px rgb(0 0 0 / .25);
+  --rp-shadow-sm: 0 1px 2px rgb(0 0 0 / .3), 0 2px 8px rgb(0 0 0 / .2);
+  --rp-shadow-md: 0 2px 4px rgb(0 0 0 / .25), 0 8px 24px rgb(0 0 0 / .3);
+  --rp-shadow-lg: 0 4px 12px rgb(0 0 0 / .3), 0 24px 56px rgb(0 0 0 / .45);
+
+  /* Spacing on a 4px grid. */
+  --rp-space-1: 4px;
+  --rp-space-2: 8px;
+  --rp-space-3: 12px;
+  --rp-space-4: 16px;
+  --rp-space-5: 20px;
+  --rp-space-6: 24px;
+
+  /* Type scale. */
+  --rp-font: var(--vscode-font-family, -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif);
+  --rp-text-xs: 11px;
+  --rp-text-sm: 12px;
+  --rp-text-md: 13px;
+  --rp-text-lg: 15px;
+  --rp-text-xl: 17px;
+  --rp-weight-medium: 500;
+  --rp-weight-semibold: 600;
+  --rp-leading-tight: 1.35;
+  --rp-leading: 1.55;
+
+  /* Controls. */
+  --rp-control-sm: 28px;
+  --rp-control-md: 32px;
+  --rp-icon: 16px;
+  --rp-icon-sm: 14px;
+  --rp-duration: 120ms;
+
+  /* Legacy names stay as aliases so older rules and unmerged branches keep resolving. */
+  --surface: var(--rp-surface);
+  --border: var(--rp-border);
+  --muted: var(--rp-fg-muted);
+  --accent: var(--rp-accent-text);
+  --input: var(--rp-well);
+  --foreground: var(--rp-fg);
+}
+
+/* Light themes: a soft gray canvas so white screenshots stand apart from white panels. */
+body.vscode-light {
+  --rp-canvas: color-mix(in srgb, var(--rp-bg) 94%, var(--rp-fg));
+  --rp-canvas-dot: color-mix(in srgb, var(--rp-fg) 16%, transparent);
+  --rp-surface: var(--rp-bg);
+  --rp-surface-raised: var(--rp-bg);
+  --rp-well: color-mix(in srgb, var(--rp-bg) 96%, var(--rp-fg));
+  --rp-border: color-mix(in srgb, var(--rp-fg) 14%, transparent);
+  --rp-backdrop: color-mix(in srgb, #0a0a0a 32%, transparent);
+  --rp-accent: var(--vscode-button-background, #005fb8);
+  --rp-accent-text: var(--vscode-textLink-foreground, #005fb8);
+  --rp-tooltip-bg: #1f1f23;
+  --rp-shadow-xs: 0 1px 2px rgb(16 24 40 / .06);
+  --rp-shadow-sm: 0 1px 2px rgb(16 24 40 / .06), 0 2px 6px rgb(16 24 40 / .06);
+  --rp-shadow-md: 0 1px 3px rgb(16 24 40 / .08), 0 8px 24px rgb(16 24 40 / .10);
+  --rp-shadow-lg: 0 4px 12px rgb(16 24 40 / .08), 0 24px 56px rgb(16 24 40 / .18);
+}
+
+/* High contrast themes: rely on the theme's own borders instead of soft shadows. */
+body.vscode-high-contrast, body.vscode-high-contrast-light {
+  --rp-border: var(--vscode-contrastBorder, CanvasText);
+  --rp-border-strong: var(--vscode-contrastActiveBorder, var(--rp-border));
+  --rp-surface: var(--rp-bg);
+  --rp-surface-raised: var(--rp-bg);
+  --rp-shadow-xs: none;
+  --rp-shadow-sm: none;
+  --rp-shadow-md: none;
+  --rp-shadow-lg: none;
+}

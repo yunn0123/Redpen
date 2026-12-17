@@ -78,7 +78,12 @@ const layer = new Konva.Layer();
 const scene = new Konva.Group();
 const overlay = new Konva.Group();
 const arrowHandles = new Konva.Group();
-const transformer = new Konva.Transformer({ rotateEnabled: false, flipEnabled: false, keepRatio: false, borderStroke: "#5fd6bd", anchorStroke: "#5fd6bd", anchorSize: 8, enabledAnchors: ["top-left", "top-right", "bottom-left", "bottom-right"], boundBoxFunc: (old, next) => Math.abs(next.width) < 8 || Math.abs(next.height) < 8 ? old : next });
+/** Canvas selection follows the theme accent token; Konva needs a resolved color string. */
+function selectionColor(alpha = ""): string {
+  const color = getComputedStyle(document.documentElement).getPropertyValue("--rp-selection").trim();
+  return /^#[0-9a-f]{6}$/i.test(color) ? color + alpha : alpha ? "rgba(0,120,212,.12)" : color || "#0078d4";
+}
+const transformer = new Konva.Transformer({ rotateEnabled: false, flipEnabled: false, keepRatio: false, borderStroke: selectionColor(), anchorStroke: selectionColor(), anchorSize: 8, enabledAnchors: ["top-left", "top-right", "bottom-left", "bottom-right"], boundBoxFunc: (old, next) => Math.abs(next.width) < 8 || Math.abs(next.height) < 8 ? old : next });
 overlay.add(transformer, arrowHandles);
 layer.add(scene, overlay);
 stage.add(layer);
@@ -588,7 +593,7 @@ function showSelection(node?: Konva.Group | Konva.Shape): void {
   if (!(node instanceof Konva.Arrow)) { transformer.nodes([node]); return; }
   const points = node.points();
   for (const endpoint of [0, 2]) {
-    const handle = new Konva.Circle({ x: node.x() + points[endpoint], y: node.y() + points[endpoint + 1], radius: 6 / scene.scaleX(), fill: "#ffffff", stroke: "#5fd6bd", strokeWidth: 2 / scene.scaleX(), draggable: true });
+    const handle = new Konva.Circle({ x: node.x() + points[endpoint], y: node.y() + points[endpoint + 1], radius: 6 / scene.scaleX(), fill: "#ffffff", stroke: selectionColor(), strokeWidth: 2 / scene.scaleX(), draggable: true });
     handle.on("mousedown touchstart", event => { event.cancelBubble = true; canvas.focus(); });
     handle.on("dragmove", () => {
       const next = node.points().slice();
@@ -610,6 +615,7 @@ function showSelection(node?: Konva.Group | Konva.Shape): void {
 
 /** Render document objects; multi-drag updates only node positions until one final undoable commit. */
 function render(): void {
+  transformer.borderStroke(selectionColor()); transformer.anchorStroke(selectionColor());
   if (!project || !screenshot) return;
   transformer.nodes([]); arrowHandles.destroyChildren();
   scene.destroyChildren();
@@ -620,7 +626,7 @@ function render(): void {
       flushFields(); cancelGesture(); selectItems([]); backgroundSelected = entry.id; showSidebar(true); render(); canvas.focus();
     });
     scene.add(background);
-    if (backgroundSelected === entry.id) arrowHandles.add(new Konva.Rect({ x: entry.x, y: entry.y, width: entry.width, height: entry.height, stroke: "#5fd6bd", strokeWidth: 2 / scene.scaleX(), listening: false }));
+    if (backgroundSelected === entry.id) arrowHandles.add(new Konva.Rect({ x: entry.x, y: entry.y, width: entry.width, height: entry.height, stroke: selectionColor(), strokeWidth: 2 / scene.scaleX(), listening: false }));
   }
   project.items.forEach((item, index) => {
     if (item.kind === "comment") return;
@@ -810,7 +816,7 @@ stage.on("mousedown touchstart", event => {
       flushFields(); backgroundSelected = undefined;
       const additive = mouse.metaKey || mouse.ctrlKey;
       if (!additive) selectItems([]);
-      const preview = new Konva.Rect({ ...point, width: 0, height: 0, stroke: "#5fd6bd", strokeWidth: 1 / scene.scaleX(), fill: "rgba(95,214,189,.1)", listening: false });
+      const preview = new Konva.Rect({ ...point, width: 0, height: 0, stroke: selectionColor(), strokeWidth: 1 / scene.scaleX(), fill: selectionColor("1a"), listening: false });
       overlay.add(preview); marquee = { start: point, current: point, preview, additive };
       renderInspector(); showSelection();
     }
@@ -825,8 +831,8 @@ stage.on("mousedown touchstart", event => {
     addItem(tool, { ...point, width: tool === "text" ? 220 : 40, height: tool === "text" ? 70 : 40 }); return;
   }
   const preview = tool === "arrow"
-    ? new Konva.Arrow({ points: [point.x, point.y, point.x, point.y], stroke: "#5fd6bd", fill: "#5fd6bd", strokeWidth: 2, listening: false })
-    : new Konva.Rect({ ...point, width: 0, height: 0, stroke: "#5fd6bd", strokeWidth: 1.5 / scene.scaleX(), fill: "rgba(95,214,189,0.12)", dash: [5 / scene.scaleX(), 4 / scene.scaleX()], listening: false });
+    ? new Konva.Arrow({ points: [point.x, point.y, point.x, point.y], stroke: selectionColor(), fill: selectionColor(), strokeWidth: 2, listening: false })
+    : new Konva.Rect({ ...point, width: 0, height: 0, stroke: selectionColor(), strokeWidth: 1.5 / scene.scaleX(), fill: selectionColor("1f"), dash: [5 / scene.scaleX(), 4 / scene.scaleX()], listening: false });
   overlay.add(preview); gesture = { start: point, current: point, preview, kind: tool, background: sourceBackground };
 });
 
