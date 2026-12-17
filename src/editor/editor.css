@@ -59,6 +59,7 @@ button.primary:focus-visible { outline-offset: 2px; }
 /* Tooltips: one compact inverted chip for every icon button. */
 .toolbar button::after, .icon-action::after { content: attr(data-tooltip); position: absolute; display: none; width: max-content; max-width: 220px; padding: var(--rp-space-1) var(--rp-space-2); border-radius: var(--rp-radius-sm); background: var(--rp-tooltip-bg); color: var(--rp-tooltip-fg); font-size: var(--rp-text-xs); font-weight: var(--rp-weight-medium); line-height: var(--rp-leading-tight); white-space: nowrap; box-shadow: var(--rp-shadow-sm); pointer-events: none; z-index: 30; }
 .toolbar button::after { top: calc(100% + var(--rp-space-2)); left: 0; }
+.toolbar-right button::after { left: auto; right: 0; } /* The action bar hugs the right edge; keep tooltips inside the canvas. */
 .toolbar button:hover::after, .toolbar button:focus-visible::after { display: block; }
 .toolbar button:last-child::after { left: auto; right: 0; }
 

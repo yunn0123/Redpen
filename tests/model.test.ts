@@ -336,3 +336,22 @@ test("a single near-limit screenshot with annotations exports fully with a bound
   assert.match(svg, /保留完整註解/);
   assert.deepEqual(readRedpenSvg(svg), { project, source });
 });
+
+test("one-click export picks the owning folder and never reuses an existing filename", async () => {
+  const { availableExportName, chooseExportFolder } = await import("../src/export-target");
+  const a = { uri: "file:///a", index: 0 }, b = { uri: "file:///b", index: 1 };
+  assert.equal(chooseExportFolder(undefined, [a]), undefined);
+  assert.equal(chooseExportFolder([], []), undefined);
+  assert.deepEqual(chooseExportFolder([a, b], [undefined, b]), { folder: b, guessed: false });
+  assert.deepEqual(chooseExportFolder([a, b], [undefined, undefined]), { folder: a, guessed: true });
+  assert.deepEqual(chooseExportFolder([a], []), { folder: a, guessed: false });
+  const taken = new Set(["redpen.svg", "redpen-2.svg"]);
+  assert.equal(await availableExportName(async name => taken.has(name)), "redpen-3.svg");
+  assert.equal(await availableExportName(async () => false), "redpen.svg");
+  await assert.rejects(availableExportName(async () => true, "redpen", "svg", 3));
+});
+
+test("toolbar controls added later sit beside their default neighbour in saved orders", async () => {
+  const { toolbarOrder } = await import("../src/toolbar");
+  assert.deepEqual(toolbarOrder({ actions: ["toggle-sidebar", "export", "import", "undo", "redo"] }).actions, ["toggle-sidebar", "export", "export-here", "import", "undo", "redo"]);
+});

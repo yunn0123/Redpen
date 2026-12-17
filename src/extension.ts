@@ -5,6 +5,7 @@ import * as vscode from "vscode";
 import { canvasDirectories, readCanvas, storageUri } from "./canvas-storage";
 import { trackCanvasSession } from "./session";
 import { toolbarOrder } from "./toolbar";
+import { availableExportName, chooseExportFolder } from "./export-target";
 import { randomUUID } from "node:crypto";
 import { realpath } from "node:fs/promises";
 import { posix } from "node:path";
@@ -60,6 +61,18 @@ async function offerGitIgnore(target: vscode.Uri): Promise<void> {
     throw new Error("Could not save .gitignore. The SVG was exported successfully.");
   }
   void vscode.window.showInformationMessage(`redpen: Added ${candidate.path} to .gitignore.`);
+}
+
+/** Folder for one-click export: the one holding the canvas, else the last text editor's, else the first. */
+function exportFolder(canvas: vscode.Uri) {
+  const folders = vscode.workspace.workspaceFolders;
+  const editor = vscode.window.activeTextEditor?.document.uri ?? vscode.window.visibleTextEditors[0]?.document.uri;
+  return chooseExportFolder(folders, [vscode.workspace.getWorkspaceFolder(canvas), editor && vscode.workspace.getWorkspaceFolder(editor)]);
+}
+
+async function exists(uri: vscode.Uri): Promise<boolean> {
+  try { await vscode.workspace.fs.stat(uri); return true; }
+  catch (error) { if (error instanceof vscode.FileSystemError && error.code === "FileNotFound") return false; throw error; }
 }
 
 /** Register the screenshot entry point and the persisted JSON editor. */
@@ -399,15 +412,22 @@ class RedpenEditor implements vscode.CustomTextEditorProvider {
               images[name] = { data: `data:image/${/jpe?g/.test(asset.extension) ? "jpeg" : asset.extension};base64,${Buffer.from(asset.bytes).toString("base64")}`, width: size?.width, height: size?.height };
             }
             const svg = exportSvg(project, `data:image/${mime};base64,${Buffer.from(source.bytes).toString("base64")}`, message.sourceWidth, message.sourceHeight, images);
-            const target = await vscode.window.showSaveDialog({ filters: { "redpen SVG": ["svg"] }, defaultUri: vscode.Uri.joinPath(vscode.workspace.workspaceFolders?.[0]?.uri ?? directory, "redpen.svg"), title: "redpen: Export for Agent" });
+            // "Export here" skips the dialog only when a workspace folder exists; otherwise it behaves like Export.
+            const here = message.here === true ? exportFolder(document.uri) : undefined;
+            const target = here
+              ? vscode.Uri.joinPath(here.folder.uri, await availableExportName(async name => exists(vscode.Uri.joinPath(here.folder.uri, name))))
+              : await vscode.window.showSaveDialog({ filters: { "redpen SVG": ["svg"] }, defaultUri: vscode.Uri.joinPath(vscode.workspace.workspaceFolders?.[0]?.uri ?? directory, "redpen.svg"), title: "redpen: Export for Agent" });
             if (!target) { await webview.postMessage({ type: "exportCanceled" }); break; }
             if (target.toString() === document.uri.toString() || projectAssets(project).some(name => target.toString() === vscode.Uri.joinPath(directory, name).toString())) throw new Error("Use a different filename to avoid overwriting an image or draft.");
             await vscode.workspace.fs.writeFile(target, encoder.encode(svg));
             lastExport = target;
             void offerGitIgnore(target).catch(report);
             await webview.postMessage({ type: "exported" });
-            void vscode.window.showInformationMessage("redpen: SVG saved. Copy the handoff prompt and paste it into your agent chat.", "Copy handoff prompt").then(async action => {
-              if (action) {
+            const saved = here ? `redpen: Exported to ${vscode.workspace.asRelativePath(target, true)}${here.guessed ? " (first workspace folder)" : ""}.` : "redpen: SVG saved. Copy the handoff prompt and paste it into your agent chat.";
+            void vscode.window.showInformationMessage(saved, "Copy handoff prompt", ...(here ? ["Open", "Reveal"] : [])).then(async action => {
+              if (action === "Open") await vscode.commands.executeCommand("vscode.open", target);
+              else if (action === "Reveal") await vscode.commands.executeCommand("revealInExplorer", target);
+              else if (action) {
                 await vscode.env.clipboard.writeText(this.handoff(target));
                 await webview.postMessage({ type: "promptCopied" });
               }

@@ -27,7 +27,7 @@ const tools: [Tool, string, string][] = [
 const app = document.querySelector<HTMLDivElement>("#app")!;
 app.innerHTML = `
   <div class="floating-toolbars"><div id="drawing-tools" class="toolbar toolbar-left" role="toolbar" aria-label="Canvas tools">${tools.map(([id, label, key]) => `<button data-tool="${id}" title="${label} (${key})" aria-label="${label}" aria-pressed="false">${icon(id)}<span>${label}</span></button>`).join("")}
-    <button id="components" aria-label="Components & motions">${icon("components")}<span>Components & motions</span></button><button id="new-image" aria-label="New image">${icon("image")}<span>New image</span></button><button id="settings-open" aria-label="Settings">${icon("settings")}<span>Settings</span></button><button id="collapse-tools" aria-label="Collapse drawing tools" aria-pressed="false" title="Collapse drawing tools">${icon("collapse")}</button></div><div id="right-panel"><div class="toolbar toolbar-right" role="toolbar" aria-label="Canvas actions"><button id="undo" title="Undo (⌘/Ctrl Z)" aria-label="Undo">${icon("undo")}</button><button id="redo" title="Redo (⌘/Ctrl Shift Z)" aria-label="Redo">${icon("redo")}</button><button id="import" aria-label="Import">${icon("upload")}<span>Import</span></button><button id="export" class="primary" aria-label="Export for Agent">${icon("export")}<span>Export</span></button><button id="toggle-sidebar" aria-label="Show requests" aria-expanded="false">${icon("sidebar")}</button></div></div></div>
+    <button id="components" aria-label="Components & motions">${icon("components")}<span>Components & motions</span></button><button id="new-image" aria-label="New image">${icon("image")}<span>New image</span></button><button id="settings-open" aria-label="Settings">${icon("settings")}<span>Settings</span></button><button id="collapse-tools" aria-label="Collapse drawing tools" aria-pressed="false" title="Collapse drawing tools">${icon("collapse")}</button></div><div id="right-panel"><div class="toolbar toolbar-right" role="toolbar" aria-label="Canvas actions"><button id="undo" title="Undo (⌘/Ctrl Z)" aria-label="Undo">${icon("undo")}</button><button id="redo" title="Redo (⌘/Ctrl Shift Z)" aria-label="Redo">${icon("redo")}</button><button id="import" aria-label="Import">${icon("upload")}<span>Import</span></button><button id="export" class="primary" aria-label="Export for Agent">${icon("export")}<span>Export</span></button><button id="export-here" aria-label="Export to current folder">${icon("exportHere")}</button><button id="toggle-sidebar" aria-label="Show requests" aria-expanded="false">${icon("sidebar")}</button></div></div></div>
   <main><section class="workspace" aria-label="Screenshot canvas">
     <div class="canvas-hint" id="hint">Draw a region and describe what you want to change</div>
     <div id="canvas" tabindex="0" role="application" aria-label="Screenshot editor. Use tools to select regions, arrow keys to move selected objects, and Delete to remove them."></div>
@@ -978,14 +978,18 @@ for (const id of ["empty", "canvas", "image-dialog", "reference-dialog"]) {
 }
 
 /** Export all content at original pixel scale, with transparent space and an explicit origin offset. */
-async function exportImage(): Promise<void> {
+function setExportDisabled(disabled: boolean): void {
+  for (const id of ["export", "export-here"]) el<HTMLButtonElement>(id).disabled = disabled;
+}
+
+async function exportImage(here = false): Promise<void> {
   if (!project || !screenshot || exporting || fatal) return;
   flushFields();
   const empty = project.items.find(item => ["note", "comment"].includes(item.kind) && !item.comment.trim());
   if (empty) { selectItems([empty.id]); render(); if (empty.kind === "comment") { showSidebar(true); el("comment").focus(); } else openPopover(empty.id, true); toast("Fill in the region annotations before exporting for your agent."); return; }
-  exporting = true; el<HTMLButtonElement>("export").disabled = true;
+  exporting = true; setExportDisabled(true);
   const sourceImage = assets.get(project.image) ?? screenshot;
-  host.postMessage({ type: "export", sourceWidth: sourceImage.naturalWidth, sourceHeight: sourceImage.naturalHeight, assetSizes: Object.fromEntries([...assets].map(([name, image]) => [name, { width: image.naturalWidth, height: image.naturalHeight }])) });
+  host.postMessage({ type: "export", here, sourceWidth: sourceImage.naturalWidth, sourceHeight: sourceImage.naturalHeight, assetSizes: Object.fromEntries([...assets].map(([name, image]) => [name, { width: image.naturalWidth, height: image.naturalHeight }])) });
 }
 
 /** Load immutable screenshot assets once and ignore stale loads after a document replacement. */
@@ -1015,7 +1019,7 @@ window.addEventListener("message", async event => {
         assets.clear(); project = next; screenshot = undefined; imageUri = ""; selectItems([]); fatal = false;
         cancelGesture(); showSelection(); scene.destroyChildren(); renderInspector(); renderComments(); layer.batchDraw();
         el("empty").hidden = false; el("filename").textContent = "Paste an image to start editing";
-        el<HTMLButtonElement>("export").disabled = true;
+        setExportDisabled(true);
         return;
       }
       const same = screenshot && imageUri === message.imageUri;
@@ -1046,25 +1050,25 @@ window.addEventListener("message", async event => {
       selectedId = selectedIds.size === 1 ? [...selectedIds][0] : undefined;
       el("restoring").hidden = true;
       el("empty").hidden = true; el("filename").textContent = `${screenshot!.naturalWidth} × ${screenshot!.naturalHeight}, ${message.scratch ? "Autosaved" : "Local draft"}`;
-      el<HTMLButtonElement>("export").disabled = exporting;
+      setExportDisabled(exporting);
       // An acknowledgement confirms the optimistic edit; rebuilding here could interrupt the next gesture.
       if (message.ack === undefined || !same) render();
       if (!same || addedBackground) fit();
       if (referenceReady) finishReference(true);
       if (message.ack === undefined || message.ack === revision) saveStatus(scratchDraft || message.ack === undefined ? "saved" : "unsaved");
-    } catch (error) { finishReference(); fatal = true; el("restoring").textContent = "Could not restore this canvas. Your saved draft has been kept."; el("restoring").hidden = false; toast(`Could not load the screenshot: ${error instanceof Error ? error.message : String(error)}`); el<HTMLButtonElement>("export").disabled = true; }
+    } catch (error) { finishReference(); fatal = true; el("restoring").textContent = "Could not restore this canvas. Your saved draft has been kept."; el("restoring").hidden = false; toast(`Could not load the screenshot: ${error instanceof Error ? error.message : String(error)}`); setExportDisabled(true); }
   } else if (message?.type === "saved") {
     saveStatus("saved");
   } else if (message?.type === "error") {
     if (el("save-status").dataset.state === "saving") saveStatus("error");
     finishReference(); fatal = Boolean(message.fatal); exporting = false;
     if (fatal) { el("restoring").textContent = "Could not restore this canvas. Your saved draft has been kept."; el("restoring").hidden = false; }
-    el<HTMLButtonElement>("export").disabled = fatal || !screenshot;
+    setExportDisabled(fatal || !screenshot);
     toast(String(message.message));
   } else if (message?.type === "exported") {
-    exporting = false; el<HTMLButtonElement>("export").disabled = false; el<HTMLButtonElement>("copy-prompt").disabled = false; toast("Exported one SVG with original, modified, and annotations layers.");
+    exporting = false; setExportDisabled(false); el<HTMLButtonElement>("copy-prompt").disabled = false; toast("Exported one SVG with original, modified, and annotations layers.");
   } else if (message?.type === "exportCanceled") {
-    exporting = false; el<HTMLButtonElement>("export").disabled = !screenshot;
+    exporting = false; setExportDisabled(!screenshot);
   }
 });
 
@@ -1284,6 +1288,7 @@ el("font-size").addEventListener("change", () => changeFontSize(el<HTMLInputElem
 el("import").addEventListener("click", () => { flushFields(); host.postMessage({ type: "import" }); });
 el("empty-import").addEventListener("click", () => host.postMessage({ type: "import" }));
 el("export").addEventListener("click", () => void exportImage());
+el("export-here").addEventListener("click", () => void exportImage(true));
 el("delete").addEventListener("click", removeSelected);
 el("fit").addEventListener("click", fit);
 el("zoom-in").addEventListener("click", () => zoomBy(1.2));
@@ -1340,5 +1345,5 @@ new ResizeObserver(() => {
   positionComments();
 }).observe(canvas);
 setTool("note");
-el<HTMLButtonElement>("export").disabled = true;
+setExportDisabled(true);
 host.postMessage({ type: "ready" });

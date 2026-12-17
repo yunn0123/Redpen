@@ -323,3 +323,64 @@ test("Recent lists drafts across workspace caches and previews without changing 
   }
   finally { await app.close(); await rm(temporary, { recursive: true, force: true }); }
 });
+
+/** One-click export writes into the open folder without a dialog, and falls back to the dialog without one. */
+for (const withFolder of [true, false]) test(`Export to current folder ${withFolder ? "skips the dialog and never overwrites" : "asks for a location when no folder is open"}`, async () => {
+  const temporary = await mkdtemp(join(tmpdir(), "redpen-here-"));
+  const workspace = join(temporary, "workspace"); await mkdir(workspace);
+  const file = join(workspace, "here.redpen.json");
+  await writeFile(join(workspace, "screen.png"), screenshot());
+  await writeFile(join(workspace, "redpen.svg"), "<svg>keep me</svg>");
+  await writeFile(file, JSON.stringify({ version: 1, image: "screen.png", items: [{ id: "here-note", kind: "note", x: 100, y: 100, width: 220, height: 120, color: "#f35e5e", text: "", comment: "一鍵匯出" }] }));
+  const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined && entry[0] !== "ELECTRON_RUN_AS_NODE"));
+  const app = await electron.launch({ executablePath: process.env.VSCODE_EXECUTABLE ?? "/Applications/Visual Studio Code.app/Contents/MacOS/Code", args: ["--no-sandbox", "--disable-workspace-trust", "--skip-welcome", "--skip-release-notes", `--user-data-dir=${join(temporary, "profile")}`, `--extensions-dir=${join(temporary, "extensions")}`, `--extensionDevelopmentPath=${resolve(".")}`, ...(withFolder ? [workspace] : []), file], env, timeout: 30_000 });
+  const picked = join(temporary, "picked.svg");
+  try {
+    const window = await app.firstWindow();
+    await app.evaluate(({ dialog }, picked) => {
+      (globalThis as any).redpenDialogRequests = [];
+      dialog.showSaveDialog = async () => { (globalThis as any).redpenDialogRequests.push("save"); return { canceled: false, filePath: picked }; };
+    }, picked);
+    const findFrame = async () => { for (const frame of window.frames()) { try { if (await frame.locator("#filename").count()) return frame; } catch {} } };
+    await window.locator(".monaco-workbench").waitFor();
+    // *.redpen.json opens in the canvas by default; fall back to "Reopen Editor With" if it shows as text.
+    const opened = await expect.poll(async () => Boolean(await findFrame()), { timeout: 15_000 }).toBe(true).then(() => true, () => false);
+    if (!opened) {
+      await window.locator(".monaco-editor").first().click({ timeout: 20_000 });
+      await window.keyboard.press("F1"); await window.locator(".quick-input-widget input").fill(">View: Reopen Editor With..."); await window.keyboard.press("Enter");
+      await window.getByText("redpen Canvas", { exact: true }).first().click();
+    }
+    await expect.poll(async () => Boolean(await findFrame()), { timeout: 25_000 }).toBe(true);
+    const frame = (await findFrame())!;
+    await expect(frame.locator("#filename")).toContainText("800 × 600");
+    // Close the first-run tip so the screenshots show only the export notification.
+    await window.locator(".notification-toast").filter({ hasText: "Paste a screenshot" }).locator(".codicon-notifications-clear").click().catch(() => {});
+    const button = frame.getByRole("button", { name: "Export to current folder", exact: true });
+    await expect(button).toBeEnabled();
+    await button.click();
+    await expect(frame.getByRole("status")).toContainText("Exported one SVG");
+    expect(await readFile(join(workspace, "redpen.svg"), "utf8")).toBe("<svg>keep me</svg>");
+    if (withFolder) {
+      expect(await app.evaluate(() => (globalThis as any).redpenDialogRequests)).toEqual([]);
+      expect(readRedpenSvg(await readFile(join(workspace, "redpen-2.svg"), "utf8")).project.items[0].comment).toBe("一鍵匯出");
+      await expect(window.getByText("redpen: Exported to workspace/redpen-2.svg.", { exact: true })).toBeVisible();
+      await expect(window.getByRole("button", { name: "Open", exact: true })).toBeVisible();
+      await button.hover(); await window.waitForTimeout(600);
+      await window.screenshot({ path: "test-results-native/export-here-folder.png" });
+      await window.getByRole("button", { name: "Reveal", exact: true }).click();
+      await expect(window.locator(".explorer-folders-view .monaco-list-row.selected")).toContainText("redpen-2.svg");
+      await button.click();
+      await expect.poll(() => readdir(workspace)).toContain("redpen-3.svg");
+    } else {
+      await expect.poll(() => app.evaluate(() => (globalThis as any).redpenDialogRequests)).toEqual(["save"]);
+      expect(readRedpenSvg(await readFile(picked, "utf8")).project.items[0].comment).toBe("一鍵匯出");
+      expect(await readdir(workspace)).not.toContain("redpen-2.svg");
+      await expect(window.getByText("redpen: SVG saved. Copy the handoff prompt and paste it into your agent chat.", { exact: true })).toBeVisible();
+      await button.hover(); await window.waitForTimeout(600);
+      await window.screenshot({ path: "test-results-native/export-here-no-folder.png" });
+    }
+  } catch (error) {
+    const window = await app.firstWindow(); await window.screenshot({ path: `test-results-native/export-here-failure-${withFolder}.png` });
+    throw error;
+  } finally { await app.close(); await rm(temporary, { recursive: true, force: true }); }
+});
