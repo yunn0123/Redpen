@@ -1,7 +1,7 @@
 /** The eyedropper's text is what agents read, so its formatting is locked down here. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendLine, colorRequest, rgbText, rgbToHex } from "../src/color";
+import { insertColor, rgbText, rgbToHex } from "../src/color";
 
 test("formats sampled colors as lowercase HEX and CSS rgb()", () => {
   assert.equal(rgbToHex({ r: 200, g: 233, b: 223 }), "#c8e9df");
@@ -10,11 +10,14 @@ test("formats sampled colors as lowercase HEX and CSS rgb()", () => {
   assert.equal(rgbText({ r: 1, g: 2, b: 3 }), "rgb(1, 2, 3)");
 });
 
-test("color requests name the value and the canvas pixel it came from", () => {
-  assert.equal(colorRequest({ r: 200, g: 233, b: 223 }, { x: 425.7, y: 226.2 }), "Sampled color #c8e9df (rgb(200, 233, 223)) at x=425, y=226.");
+test("inserts a color code at the caret with spacing only where words would touch", () => {
+  assert.deepEqual(insertColor("", "#c8e9df"), { text: "#c8e9df", caret: 7 });
+  assert.deepEqual(insertColor("改成", "#c8e9df"), { text: "改成 #c8e9df", caret: 10 });
+  assert.deepEqual(insertColor("Use  here", "#abcdef", 4), { text: "Use #abcdef here", caret: 11 });
+  assert.deepEqual(insertColor("Use red.", "#abcdef", 4, 7), { text: "Use #abcdef.", caret: 11 });
+  assert.deepEqual(insertColor("背景改成。", "#abcdef", 4), { text: "背景改成 #abcdef。", caret: 12 });
 });
 
-test("appends on a new line without disturbing existing request text", () => {
-  assert.equal(appendLine("", "A"), "A");
-  assert.equal(appendLine("Match this.\n\n", "A"), "Match this.\nA");
+test("an out-of-range caret falls back to appending", () => {
+  assert.deepEqual(insertColor("Match", "#abcdef", 99), { text: "Match #abcdef", caret: 13 });
 });

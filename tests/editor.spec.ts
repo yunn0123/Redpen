@@ -1124,10 +1124,11 @@ test("notes are immediately movable and resizable, then drawing on empty canvas 
   expect(items.map(item => item.comment)).toEqual(["先移動並調整大小", "接著建立第二則"]);
 });
 
-/** Sampling reads the original screenshot under annotations, then feeds the selection and the agent export. */
-test("eyedropper samples original pixels, copies values, recolors the selection and writes the color into the request", async ({ page }) => {
+/** Sampling copies immediately, reads the original screenshot under annotations, and inserts at the comment caret. */
+test("eyedropper copies on click, inserts the HEX at the comment caret and can still recolor the selection", async ({ page }) => {
   await drag(page, await position(page, 270, 170), await position(page, 450, 245));
-  await page.locator("#comment").fill("Match the card color.");
+  await page.locator("#comment").fill("Make this card  like Weekly planning.");
+  await page.locator("#comment").evaluate((field: HTMLTextAreaElement) => { field.focus(); field.setSelectionRange(15, 15); });
   await page.getByRole("button", { name: "Eyedropper", exact: true }).click();
   await expect(page.locator('[data-tool="eyedropper"]')).toHaveAttribute("aria-pressed", "true");
   const card = await position(page, 425, 226);
@@ -1136,32 +1137,58 @@ test("eyedropper samples original pixels, copies values, recolors the selection 
   await page.mouse.click(card.x, card.y);
   await expect(page.locator("#color-hex")).toHaveText("#c8e9df");
   await expect(page.locator("#color-rgb")).toHaveText("rgb(200, 233, 223)");
-  await page.getByRole("button", { name: "Copy HEX", exact: true }).click();
-  expect(await page.evaluate(() => window.redpenTest.copiedText)).toBe("#c8e9df");
+  await expect.poll(() => page.evaluate(() => window.redpenTest.copiedText)).toBe("#c8e9df");
+  await expect(page.locator("#toast")).toContainText("Copied #c8e9df");
   await page.getByRole("button", { name: "Copy RGB", exact: true }).click();
   expect(await page.evaluate(() => window.redpenTest.copiedText)).toBe("rgb(200, 233, 223)");
-  await page.getByRole("button", { name: "Apply to selection", exact: true }).click();
+  await page.getByRole("button", { name: "Insert into comment 1", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.redpenTest.project.items[0].comment)).toBe("Make this card #c8e9df like Weekly planning.");
+  await expect(page.locator("#comment")).toBeFocused();
+  expect(await page.locator("#comment").evaluate((field: HTMLTextAreaElement) => field.selectionStart)).toBe(22);
+  await page.getByRole("button", { name: "Recolor selection", exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.redpenTest.project.items[0].color)).toBe("#c8e9df");
   await expect(page.locator("#color")).toHaveValue("#c8e9df");
-  await page.getByRole("button", { name: "Add to request", exact: true }).click();
-  await expect.poll(() => page.evaluate(() => window.redpenTest.project.items[0].comment)).toMatch(/^Match the card color\.\nSampled color #c8e9df \(rgb\(200, 233, 223\)\) at x=42\d, y=22\d\.$/);
-  await expect(page.locator("#comment")).toHaveValue(/Sampled color #c8e9df/);
   const outside = await position(page, -20, 400);
   await page.mouse.click(outside.x, outside.y);
   await expect(page.locator("#toast")).toContainText("Click on a screenshot to sample its color.");
-  await expect(page.locator("#color-hex")).toHaveText("#c8e9df");
   await page.keyboard.press("Escape");
   await expect(page.locator("#color-sample")).toBeHidden();
   await page.getByRole("button", { name: "Export for Agent", exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.redpenTest.exports.length)).toBe(1);
-  expect(await page.evaluate(() => window.redpenTest.exports[0].markdown)).toContain("Sampled color #c8e9df (rgb(200, 233, 223))");
+  expect(await page.evaluate(() => window.redpenTest.exports[0].markdown)).toContain("Make this card #c8e9df like Weekly planning.");
 });
 
-test("eyedropper actions stay disabled until an annotation is selected", async ({ page }) => {
+test("without a selection the copied HEX pastes into a new comment as plain text", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.keyboard.press("e");
   const background = await position(page, 700, 50);
   await page.mouse.click(background.x, background.y);
   await expect(page.locator("#color-hex")).toHaveText("#f6f7f9");
-  await expect(page.getByRole("button", { name: "Apply to selection", exact: true })).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Add to request", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Recolor selection", exact: true })).toBeDisabled();
+  await expect(page.locator("#insert-color")).toBeDisabled();
+  await expect(page.locator("#insert-color")).toHaveText("Paste into any comment");
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("#f6f7f9");
+  await page.getByRole("button", { name: "Annotate", exact: true }).click();
+  await expect(page.locator("#color-sample")).toBeHidden();
+  await drag(page, await position(page, 600, 400), await position(page, 760, 480));
+  await page.locator("#comment").fill("Background ");
+  await page.locator("#comment").press("ControlOrMeta+V");
+  await expect(page.locator("#comment")).toHaveValue("Background #f6f7f9");
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.redpenTest.project.items[0].comment)).toBe("Background #f6f7f9");
+});
+
+test("with requests hidden the sampled HEX is inserted into the floating comment", async ({ page }) => {
+  await page.getByRole("button", { name: "Hide requests", exact: true }).click();
+  await drag(page, await position(page, 270, 170), await position(page, 450, 245));
+  await expect(page.locator("#popover-comment")).toBeFocused();
+  await page.locator("#popover-comment").type("Use");
+  await page.getByRole("button", { name: "Eyedropper", exact: true }).click();
+  const card = await position(page, 425, 226);
+  await page.mouse.click(card.x, card.y);
+  await page.getByRole("button", { name: "Insert into comment 1", exact: true }).click();
+  await expect(page.locator("#popover-comment")).toBeFocused();
+  await expect(page.locator("#popover-comment")).toHaveValue("Use #c8e9df");
+  await expect(page.locator("#sidebar")).toBeHidden();
+  await expect.poll(() => page.evaluate(() => window.redpenTest.project.items[0].comment)).toBe("Use #c8e9df");
 });

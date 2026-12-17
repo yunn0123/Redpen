@@ -61,7 +61,7 @@ window.acquireVsCodeApi = () => ({
       case "copyPrompt":
         window.redpenTest.copiedPrompt = (localStorage.getItem("handoff-prompt") ?? DEFAULT_HANDOFF_PROMPT).replaceAll("{svgPath}", "/demo/redpen.svg");
         window.postMessage({ type: "promptCopied" }, location.origin); break;
-      case "copyText": window.redpenTest.copiedText = message.text; break;
+      case "copyText": window.redpenTest.copiedText = message.text; await navigator.clipboard?.writeText(message.text).catch(() => undefined); break;
       case "paste": {
         try {
           window.redpenTest.pastedImages.push(message.image);

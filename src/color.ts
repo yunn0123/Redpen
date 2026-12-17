@@ -9,13 +9,12 @@ export function rgbText({ r, g, b }: Rgb): string {
   return `rgb(${r}, ${g}, ${b})`;
 }
 
-/** Readable sentence appended to a request so the exported prompt carries the exact sampled value. */
-export function colorRequest(rgb: Rgb, point: { x: number; y: number }): string {
-  return `Sampled color ${rgbToHex(rgb)} (${rgbText(rgb)}) at x=${Math.floor(point.x)}, y=${Math.floor(point.y)}.`;
-}
-
-/** Append on its own line so existing request text and caret-free edits stay intact. */
-export function appendLine(text: string, line: string): string {
-  const trimmed = text.replace(/\s+$/, "");
-  return trimmed ? `${trimmed}\n${line}` : line;
+/** Insert a color code at a caret (or append), adding a space only where it would otherwise touch a word. */
+export function insertColor(text: string, value: string, start = text.length, end = start): { text: string; caret: number } {
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end < start || end > text.length) start = end = text.length;
+  const before = text.slice(0, start), after = text.slice(end);
+  const lead = before && !/\s$/.test(before) ? " " : "";
+  const trail = after && !/^[\s.,;:!?)\]，。、；：！？）]/.test(after) ? " " : "";
+  const inserted = `${lead}${value}${trail}`;
+  return { text: before + inserted + after, caret: before.length + lead.length + value.length };
 }

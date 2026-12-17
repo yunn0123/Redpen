@@ -329,12 +329,17 @@ input.preview-progress { padding: 0; height: 24px; border: 0; accent-color: var(
 /* Eyedropper: a cursor loupe for aiming and a pinned card for the clicked color. */
 .color-swatch { display: inline-block; flex-shrink: 0; width: 18px; height: 18px; border-radius: 5px; border: 1px solid #8888; }
 #color-loupe { position: absolute; z-index: 6; display: flex; align-items: center; gap: 6px; padding: 4px 8px 4px 4px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); box-shadow: 0 4px 14px #0004; pointer-events: none; font-size: 11px; }
-#color-sample { position: absolute; z-index: 6; width: 232px; padding: 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: 0 10px 30px #0004; }
-.color-sample-body { display: flex; align-items: center; gap: 10px; }
-#color-sample-swatch { width: 44px; height: 44px; border-radius: 8px; }
-.color-values { display: grid; flex: 1; min-width: 0; gap: 2px; }
-.color-value { justify-content: space-between; padding: 3px 6px; font-size: 12px; }
-.color-value svg { width: 13px; height: 13px; opacity: .6; }
-#color-point { display: block; margin: 8px 0; color: var(--muted); font-size: 11px; }
-.color-sample-actions { display: flex; gap: 6px; }
-.color-sample-actions button { flex: 1; padding: 6px 8px; font-size: 11px; border-color: var(--border); }
+#color-sample { position: absolute; z-index: 6; width: 236px; padding: 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: 0 10px 30px #0004; }
+.color-sample-body { display: flex; align-items: center; gap: 8px; }
+#color-sample-swatch { width: 40px; height: 40px; border-radius: 8px; }
+.color-values { display: grid; flex: 1; min-width: 0; gap: 1px; }
+.color-value { justify-content: space-between; padding: 2px 6px; font-size: 13px; }
+.color-value.secondary { color: var(--muted); font-size: 11px; }
+.color-value svg { width: 12px; height: 12px; opacity: .6; }
+#copy-state { color: var(--accent); font-size: 11px; }
+#color-sample-close { align-self: flex-start; padding: 4px; }
+.color-sample-actions { display: flex; gap: 6px; margin-top: 8px; }
+#insert-color { flex: 1; padding: 6px 8px; font-size: 11px; }
+#apply-color { padding: 5px 7px; border-color: var(--border); }
+#apply-color svg { width: 15px; height: 15px; }
+#insert-color:hover:not(:disabled) { background: var(--vscode-button-background, #5fd6bd); }

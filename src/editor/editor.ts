@@ -5,7 +5,7 @@ import { createMotionPreview } from "./motion-preview";
 import { toolbarOrder, type ToolbarOrder } from "../toolbar";
 import { DEFAULT_HANDOFF_PROMPT, MAX_IMAGE_BYTES, MAX_ITEMS, MAX_PIXELS, MAX_REFERENCES, kindNames, parseProject, projectBackgrounds, setBackgrounds, selectionRect, type Background, type Item, type Kind, type Project, type Rect } from "../model";
 import { iconLibrary, componentLibrary, toolbarIcons } from "./library";
-import { appendLine, colorRequest, rgbText, rgbToHex, type Rgb } from "../color";
+import { insertColor, rgbText, rgbToHex, type Rgb } from "../color";
 import "./editor.css";
 
 declare global { interface Window { acquireVsCodeApi: () => { postMessage: (message: unknown) => void } } }
@@ -44,14 +44,12 @@ app.innerHTML = `
       <div class="request-actions">${action("popover-add-library", "Components & motions", "components")}${action("popover-add-reference", "Add reference image", "image")}${action("popover-details", "More options", "sidebar")}</div>
     </section>
     <div id="color-loupe" aria-hidden="true" hidden><span class="color-swatch"></span><code></code></div>
-    <section id="color-sample" role="dialog" aria-modal="false" aria-labelledby="color-sample-title" hidden>
-      <div class="popover-heading"><strong id="color-sample-title">Sampled color</strong><button id="color-sample-close" aria-label="Close sampled color">${icon("close")}</button></div>
+    <section id="color-sample" role="dialog" aria-modal="false" aria-label="Sampled color" hidden>
       <div class="color-sample-body"><span id="color-sample-swatch" class="color-swatch"></span><div class="color-values">
-        <button id="copy-hex" class="color-value" aria-label="Copy HEX"><code id="color-hex"></code>${icon("copy")}</button>
-        <button id="copy-rgb" class="color-value" aria-label="Copy RGB"><code id="color-rgb"></code>${icon("copy")}</button>
-      </div></div>
-      <small id="color-point" class="field-hint"></small>
-      <div class="color-sample-actions"><button id="apply-color" class="primary">Apply to selection</button><button id="color-to-request">Add to request</button></div>
+        <button id="copy-hex" class="color-value" aria-label="Copy HEX" title="Copy HEX"><code id="color-hex"></code><span id="copy-state">Copied</span></button>
+        <button id="copy-rgb" class="color-value secondary" aria-label="Copy RGB" title="Copy RGB"><code id="color-rgb"></code>${icon("copy")}</button>
+      </div><button id="color-sample-close" aria-label="Close sampled color">${icon("close")}</button></div>
+      <div class="color-sample-actions"><button id="insert-color" class="primary"></button><button id="apply-color" aria-label="Recolor selection" title="Recolor the selected annotation">${icon("eyedropper")}</button></div>
     </section>
   </section><aside id="sidebar" aria-label="Requests" hidden><div class="aside-heading"><h2>Requests</h2><div class="request-heading-actions"><span id="save-status" role="img" aria-label="Saved" title="Saved">${icon("saved")}</span><span id="save-hint" class="sr-only" aria-live="polite">Saved</span><button id="add-comment" aria-label="Add general request" title="Add a request without a specific location">${icon("plus")}</button><span id="count">0</span></div></div><p id="selection-summary" hidden></p><button id="delete-many" hidden>Delete selected objects</button><section id="background-actions" hidden><p id="background-hint">Background selected. Its position is locked; annotations remain when replaced or deleted.</p><button id="replace-background">Replace background</button><button id="delete-background">Delete background</button></section>
     <section id="inspector" hidden><div class="inspector-heading"><strong id="selection-title"></strong><button id="delete" class="danger" title="Delete object" aria-label="Delete object">${icon("trash")}</button></div>
@@ -825,7 +823,7 @@ function pickColor(point: Point): void {
   const hex = rgbToHex(rgb), card = el("color-sample");
   el("color-sample-swatch").style.background = hex;
   el("color-hex").textContent = hex; el("color-rgb").textContent = rgbText(rgb);
-  el("color-point").textContent = `x=${Math.floor(point.x)}, y=${Math.floor(point.y)} · original screenshot pixel`;
+  copyColor(hex, "hex");
   renderColorSample();
   card.hidden = false;
   const screen = stage.getPointerPosition() ?? { x: 0, y: 0 };
@@ -834,23 +832,47 @@ function pickColor(point: Point): void {
   card.style.top = `${Math.max(72, Math.min(stage.height() - card.offsetHeight - 8, screen.y - 20))}px`;
 }
 
-/** Actions follow the current selection, so selecting another object updates what they target. */
+/** Copy is automatic; inserting targets the selected request, and recoloring stays a secondary action. */
 function renderColorSample(): void {
   if (el("color-sample").hidden && !sample) return;
   const targets = project?.items.filter(item => selectedIds.has(item.id) && colorable(item)) ?? [];
-  const apply = el<HTMLButtonElement>("apply-color"), request = el<HTMLButtonElement>("color-to-request");
+  const apply = el<HTMLButtonElement>("apply-color"), insert = el<HTMLButtonElement>("insert-color"), item = selected();
   apply.disabled = !targets.length;
-  apply.textContent = targets.length > 1 ? `Apply to ${targets.length} objects` : "Apply to selection";
-  apply.title = targets.length ? "Use this color for the selected annotation" : "Select an annotation first, then sample a color";
-  request.disabled = !selected();
-  request.title = selected() ? "Write this color into the selected request for your agent" : "Select one request first";
+  apply.title = targets.length ? `Recolor ${targets.length > 1 ? `${targets.length} selected objects` : "the selected annotation"}` : "Select an annotation to recolor it";
+  insert.disabled = !item;
+  insert.textContent = item ? `Insert into comment ${project!.items.indexOf(item) + 1}` : "Paste into any comment";
+  insert.title = item ? "Insert the HEX at the comment's last cursor position" : "Already copied · select a request to insert with one click";
 }
 
 function closeColorSample(): void { sample = undefined; el("color-sample").hidden = true; el("color-loupe").hidden = true; }
 
-function copyColor(text: string, label: string): void {
+function copyColor(text: string, kind: "hex" | "rgb"): void {
   host.postMessage({ type: "copyText", text });
-  toast(`${label} ${text} copied.`);
+  el("copy-state").hidden = kind !== "hex";
+  toast(`Copied ${text}`);
+}
+
+/** Remember where each request was being edited so a later click on the canvas can insert there. */
+let commentCaret: { itemId: string; start: number; end: number } | undefined;
+for (const id of ["comment", "popover-comment"]) for (const type of ["keyup", "mouseup", "input", "blur"]) el(id).addEventListener(type, () => {
+  const field = el<HTMLTextAreaElement>(id), itemId = id === "popover-comment" ? popoverId : selectedId;
+  if (itemId) commentCaret = { itemId, start: field.selectionStart, end: field.selectionEnd };
+});
+
+/** Write the HEX into the selected request at its caret, then return focus there for more typing. */
+function insertSampledColor(): void {
+  flushFields();
+  const item = selected();
+  if (!sample || !item || fatal) return;
+  const caret = commentCaret?.itemId === item.id ? commentCaret : undefined;
+  const next = insertColor(item.comment, rgbToHex(sample.rgb), caret?.start, caret?.end);
+  if (next.text.length > 8000) { toast("This request is too long to insert more text."); return; }
+  item.comment = next.text; commentCaret = { itemId: item.id, start: next.caret, end: next.caret };
+  commit();
+  const fieldId = el("sidebar").hidden && item.kind !== "comment" ? "popover-comment" : "comment";
+  if (fieldId === "popover-comment") openPopover(item.id, true); else showSidebar(true);
+  const field = el<HTMLTextAreaElement>(fieldId); field.value = item.comment; field.focus(); field.setSelectionRange(next.caret, next.caret);
+  toast(`Inserted ${rgbToHex(sample.rgb)} into comment ${project!.items.indexOf(item) + 1}.`);
 }
 
 /** New objects immediately become selected, while their request field accepts typing. */
@@ -1379,22 +1401,15 @@ el("comment").addEventListener("change", flushFields);
 el("display-text").addEventListener("change", flushFields);
 el("color").addEventListener("change", () => { const item = selected(); if (item) { item.color = el<HTMLInputElement>("color").value; commit(); } });
 el("color-sample-close").addEventListener("click", () => { closeColorSample(); canvas.focus(); });
-el("copy-hex").addEventListener("click", () => { if (sample) copyColor(rgbToHex(sample.rgb), "HEX"); });
-el("copy-rgb").addEventListener("click", () => { if (sample) copyColor(rgbText(sample.rgb), "RGB"); });
+el("copy-hex").addEventListener("click", () => { if (sample) copyColor(rgbToHex(sample.rgb), "hex"); });
+el("copy-rgb").addEventListener("click", () => { if (sample) copyColor(rgbText(sample.rgb), "rgb"); });
+el("insert-color").addEventListener("click", insertSampledColor);
 el("apply-color").addEventListener("click", () => {
   flushFields();
   const targets = project?.items.filter(item => selectedIds.has(item.id) && colorable(item)) ?? [];
   if (!sample || !targets.length || fatal) return;
   for (const item of targets) item.color = rgbToHex(sample.rgb);
-  commit(); toast(`Applied ${rgbToHex(sample.rgb)} to ${targets.length === 1 ? "the selected object" : `${targets.length} objects`}.`);
-});
-el("color-to-request").addEventListener("click", () => {
-  flushFields();
-  const item = selected();
-  if (!sample || !item || fatal) return;
-  item.comment = appendLine(item.comment, colorRequest(sample.rgb, sample.point)).slice(0, 8000);
-  if (popoverId === item.id) el<HTMLTextAreaElement>("popover-comment").value = item.comment;
-  commit(); showSidebar(true); toast("Color added to the request; it will be included in the export.");
+  commit(); toast(`Recolored ${targets.length === 1 ? "the selected object" : `${targets.length} objects`} ${rgbToHex(sample.rgb)}.`);
 });
 canvas.addEventListener("mouseleave", () => { el("color-loupe").hidden = true; });
 el("stamp").addEventListener("change", () => { const item = selected(); if (item) { item.text = el<HTMLSelectElement>("stamp").value; commit(); } });
