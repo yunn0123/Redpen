@@ -71,7 +71,8 @@ app.innerHTML = `
   <dialog id="reference-dialog" aria-labelledby="reference-dialog-title"><div class="library-heading"><h2 id="reference-dialog-title">Add reference image</h2><button id="reference-dialog-close" aria-label="Close reference image dialog">${icon("close")}</button></div><div id="reference-dropzone" class="image-dropzone" tabindex="0">${icon("image")}<p>Paste with ⌘ V / Ctrl V, or drop an image here.</p></div><button id="reference-file-open">Choose an image file</button></dialog>
   <input id="reference-file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
   <dialog id="reference-preview" aria-labelledby="reference-preview-title"><div class="library-heading"><h2 id="reference-preview-title"></h2><button id="reference-preview-close" aria-label="Close reference preview">${icon("close")}</button></div><img id="reference-preview-image" alt=""></dialog>
-  <div id="toast" role="status" aria-live="polite" hidden></div>`;
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+  <section id="export-check" role="alert" aria-labelledby="export-check-title" hidden><div class="export-check-heading"><strong id="export-check-title"></strong><button id="export-check-close" aria-label="Close empty request list">${icon("close")}</button></div><p>Click one to jump to it and type its request.</p><div id="export-check-list"></div></section>`;
 
 /** Show an item number as a small badge before its name; both parts stay plain text. */
 function titled(target: HTMLElement, number: string, name: string): void {
@@ -697,7 +698,7 @@ function render(): void {
     scene.add(node);
   });
   if (!backgroundSelected) showSelection(selectedId ? scene.getChildren().find(child => child.id() === selectedId) as Konva.Shape : undefined);
-  renderInspector(); renderComments(); layer.draw();
+  renderInspector(); renderComments(); renderExportCheck(); layer.draw();
 }
 
 /**
@@ -1119,6 +1120,79 @@ for (const id of ["empty", "canvas", "image-dialog", "reference-dialog"]) {
   });
 }
 
+/** Notes and general requests without text block export; unsaved field text counts so the list shrinks while typing. */
+function emptyRequests(): Item[] {
+  const live = (item: Item): string => item.id === popoverId && !el("comment-popover").hidden ? el<HTMLTextAreaElement>("popover-comment").value
+    : item.id === selectedId && !el("inspector").hidden ? el<HTMLTextAreaElement>("comment").value : item.comment;
+  return project?.items.filter(item => ["note", "comment"].includes(item.kind) && !live(item).trim()) ?? [];
+}
+
+/** Keep the export check in sync with the draft; it closes itself once every request has text. */
+function renderExportCheck(): void {
+  const panel = el("export-check");
+  if (panel.hidden) return;
+  const items = project?.items ?? [], empty = emptyRequests();
+  if (!empty.length) { panel.hidden = true; toast("Every request is filled in. Export when ready."); return; }
+  el("export-check-title").textContent = `${empty.length} request${empty.length > 1 ? "s" : ""} still empty`;
+  const list = el("export-check-list");
+  const focused = (document.activeElement as HTMLElement | null)?.dataset.requestId;
+  list.replaceChildren(...empty.map(item => {
+    const button = document.createElement("button");
+    button.dataset.requestId = item.id;
+    const number = document.createElement("span"); number.textContent = String(items.indexOf(item) + 1).padStart(2, "0");
+    const label = document.createElement("span"); label.textContent = item.kind === "comment" ? "General request" : item.component ? `Component note · ${item.component}` : kindNames[item.kind];
+    button.append(number, label);
+    button.setAttribute("aria-label", `Go to ${label.textContent} ${items.indexOf(item) + 1}`);
+    // Keep field blur from re-rendering this list before the click lands.
+    button.addEventListener("mousedown", event => event.preventDefault());
+    button.addEventListener("click", () => revealRequest(item.id));
+    return button;
+  }));
+  if (focused) list.querySelector<HTMLButtonElement>(`[data-request-id="${CSS.escape(focused)}"]`)?.focus();
+}
+
+type Flash = { node: Konva.Rect; timer: ReturnType<typeof setTimeout>; tween?: Konva.Tween };
+let flash: Flash | undefined;
+/** Draw a temporary ring outside the note so its own color stays untouched, then fade it after one second. */
+function flashItem(item: Item): void {
+  if (flash) { clearTimeout(flash.timer); flash.tween?.destroy(); flash.node.destroy(); }
+  const done = (current: Flash): void => { current.node.destroy(); layer.batchDraw(); if (flash === current) { flash = undefined; delete canvas.dataset.flashing; } };
+  const scale = scene.scaleX(), pad = 9 / scale;
+  const node = new Konva.Rect({ name: "flash", x: Math.min(item.x, item.x + item.width) - pad, y: Math.min(item.y, item.y + item.height) - pad, width: Math.abs(item.width) + pad * 2, height: Math.abs(item.height) + pad * 2,
+    stroke: "#ffc53d", strokeWidth: 4 / scale, cornerRadius: 6 / scale, shadowColor: "#ffc53d", shadowBlur: 16, shadowOpacity: 1, listening: false });
+  overlay.add(node); layer.batchDraw(); canvas.dataset.flashing = item.id;
+  const current: Flash = flash = { node, timer: setTimeout(() => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) { done(current); return; }
+    current.tween = new Konva.Tween({ node, duration: .4, opacity: 0, onFinish: () => done(current) });
+    current.tween.play();
+  }, 1000) };
+}
+
+/** Bring an empty request into view, select it, and focus the field where its text goes. */
+function revealRequest(id: string): void {
+  const item = project?.items.find(entry => entry.id === id);
+  if (!item || fatal) return;
+  closePopover(); setTool("select"); selectItems([id]); render();
+  if (item.kind === "comment") {
+    showSidebar(true); render(); el("comment").focus();
+    const card = el("item-list").children[project!.items.indexOf(item)] as HTMLElement | undefined;
+    card?.scrollIntoView({ block: "nearest" }); card?.classList.add("flash");
+    return;
+  }
+  const panel = !el("sidebar").hidden ? el("right-panel").offsetWidth + 16 : 0;
+  const view = { left: 16, top: 72, right: stage.width() - panel - 16, bottom: stage.height() - 16 };
+  const box = { x: Math.min(item.x, item.x + item.width), y: Math.min(item.y, item.y + item.height), width: Math.abs(item.width), height: Math.abs(item.height) };
+  let scale = scene.scaleX();
+  // Leave room for the comment card beside the note and for its marker above it.
+  const room = { width: view.right - view.left - 340, height: view.bottom - view.top - 64 };
+  scale = Math.max(.02, Math.min(scale, room.width / box.width, room.height / box.height));
+  const screen = { left: scene.x() + box.x * scale, top: scene.y() + box.y * scale };
+  const visible = scale === scene.scaleX() && screen.left >= view.left && screen.top - 40 >= view.top && screen.left + box.width * scale <= view.right - 48 && screen.top + box.height * scale <= view.bottom;
+  if (!visible) viewport(scale, { x: (view.left + view.right - 340) / 2 - (box.x + box.width / 2) * scale, y: (view.top + view.bottom) / 2 - (box.y + box.height / 2) * scale });
+  openPopover(id, true);
+  flashItem(item);
+}
+
 /** Export all content at original pixel scale, with transparent space and an explicit origin offset. */
 function setExportDisabled(disabled: boolean): void {
   for (const id of ["export", "export-here"]) el<HTMLButtonElement>(id).disabled = disabled;
@@ -1127,8 +1201,8 @@ function setExportDisabled(disabled: boolean): void {
 async function exportImage(here = false): Promise<void> {
   if (!project || !screenshot || exporting || fatal) return;
   flushFields();
-  const empty = project.items.find(item => ["note", "comment"].includes(item.kind) && !item.comment.trim());
-  if (empty) { selectItems([empty.id]); render(); if (empty.kind === "comment") { showSidebar(true); el("comment").focus(); } else openPopover(empty.id, true); toast("Fill in the region annotations before exporting for your agent."); return; }
+  if (emptyRequests().length) { el("export-check").hidden = false; renderExportCheck(); el("export-check-list").querySelector("button")?.focus(); return; }
+  el("export-check").hidden = true;
   exporting = true; setExportDisabled(true);
   const sourceImage = assets.get(project.image) ?? screenshot;
   host.postMessage({ type: "export", here, sourceWidth: sourceImage.naturalWidth, sourceHeight: sourceImage.naturalHeight, assetSizes: Object.fromEntries([...assets].map(([name, image]) => [name, { width: image.naturalWidth, height: image.naturalHeight }])) });
@@ -1317,6 +1391,8 @@ popoverHandle.addEventListener("keydown", event => {
 el("comment-popover").addEventListener("mouseenter", () => clearTimeout(popoverTimer));
 el("comment-popover").addEventListener("mouseleave", deferPopoverClose);
 el("popover-comment").addEventListener("change", savePopover);
+for (const id of ["popover-comment", "comment"]) el(id).addEventListener("input", renderExportCheck);
+el("export-check-close").addEventListener("click", () => { el("export-check").hidden = true; });
 el("popover-comment").addEventListener("blur", savePopover);
 el("popover-close").addEventListener("click", () => { closePopover(); canvas.focus(); });
 /** Enter finishes editing; IME confirmation stays in the field and Shift+Enter adds a line. */

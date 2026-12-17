@@ -78,6 +78,17 @@ test("VS Code opens a draft, saves comments, undoes changes, and writes an agent
     await expect(frame!.locator("#comment")).toHaveValue("原始需求");
     await frame!.getByRole("button", { name: "Redo", exact: true }).click();
     await expect(frame!.locator("#comment")).toHaveValue("點擊後新增輸入框，顯示 tooltip。");
+    // An emptied note blocks export; its entry in the export check jumps back to it, ready for typing.
+    await frame!.locator("#comment").fill("");
+    await frame!.getByRole("button", { name: "Export for Agent", exact: true }).click();
+    await expect(frame!.locator("#export-check")).toContainText("1 request still empty");
+    await frame!.getByRole("button", { name: "Go to Region note 1", exact: true }).click();
+    await expect(frame!.locator("#popover-comment")).toBeFocused();
+    await expect(frame!.locator("#canvas")).toHaveAttribute("data-flashing", "native-note");
+    await window.screenshot({ path: "test-results-native/export-check.png" });
+    await window.keyboard.type("點擊後新增輸入框，顯示 tooltip。");
+    await expect(frame!.locator("#export-check")).toBeHidden();
+    await window.keyboard.press("Enter");
     // Stub dialogs and clipboard writes; exercise the real host without replacing the user clipboard.
     const target = join(workspace, "handoff.svg");
     await app.evaluate(({ dialog, clipboard }, target) => {

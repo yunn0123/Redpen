@@ -343,3 +343,18 @@ input.preview-progress { padding: 0; height: 24px; border: 0; accent-color: var(
 #apply-color { padding: 5px 7px; border-color: var(--border); }
 #apply-color svg { width: 15px; height: 15px; }
 #insert-color:hover:not(:disabled) { background: var(--vscode-button-background, #5fd6bd); }
+
+/* Export check: a persistent, clickable list of empty requests that shrinks as they are filled in. */
+#export-check { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); width: min(360px, calc(100vw - 32px)); max-height: 40vh; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 10px; padding: 12px; background: var(--surface); box-shadow: 0 8px 30px #0004; z-index: 11; }
+#export-check[hidden] { display: none; }
+.export-check-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.export-check-heading strong { font-size: 12px; font-weight: 600; }
+#export-check-close { width: 26px; height: 26px; padding: 4px; border-color: transparent; }
+#export-check p { margin: 4px 0 8px; color: var(--muted); font-size: 11px; }
+#export-check-list { display: flex; flex-direction: column; gap: 4px; overflow-y: auto; }
+#export-check-list button { display: flex; align-items: center; justify-content: flex-start; gap: 10px; width: 100%; text-align: left; padding: 7px 10px; font-size: 12px; border-color: var(--border); }
+#export-check-list button:hover, #export-check-list button:focus-visible { border-color: var(--accent); color: var(--accent); }
+#export-check-list button span:first-child { font-variant-numeric: tabular-nums; color: var(--muted); }
+.item-card.flash { animation: request-flash 1.4s ease-out; }
+@keyframes request-flash { 0%, 70% { box-shadow: 0 0 0 2px #ffd166, 0 0 12px #ffd166aa; } 100% { box-shadow: 0 0 0 2px transparent; } }
+@media (prefers-reduced-motion: reduce) { .item-card.flash { animation: none; outline: 2px solid #ffd166; } }
