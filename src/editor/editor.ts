@@ -1201,7 +1201,10 @@ function setExportDisabled(disabled: boolean): void {
 async function exportImage(here = false): Promise<void> {
   if (!project || !screenshot || exporting || fatal) return;
   flushFields();
-  if (emptyRequests().length) { el("export-check").hidden = false; renderExportCheck(); el("export-check-list").querySelector("button")?.focus(); return; }
+  const empty = emptyRequests();
+  // A single empty request needs no list: go straight to it so it can be typed into.
+  if (empty.length === 1) { el("export-check").hidden = true; revealRequest(empty[0].id); toast("Fill in this request before exporting."); return; }
+  if (empty.length) { el("export-check").hidden = false; renderExportCheck(); el("export-check-list").querySelector("button")?.focus(); return; }
   el("export-check").hidden = true;
   exporting = true; setExportDisabled(true);
   const sourceImage = assets.get(project.image) ?? screenshot;

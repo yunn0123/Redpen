@@ -95,10 +95,12 @@ test("notes, masks, crop movement, history and original-size export survive view
 test("empty notes block export; text, arrows and stamps remain editable and drafts reopen", async ({ page }) => {
   await drag(page, await position(page, 50, 110), await position(page, 180, 200));
   await page.getByRole("button", { name: "Export for Agent", exact: true }).click();
-  await expect(page.locator("#export-check")).toContainText("1 request still empty");
-  expect(await page.evaluate(() => window.redpenTest.exports.length)).toBe(0);
-  await page.locator("#comment").fill("移除側欄的顏色標記。");
+  await expect(page.getByRole("status")).toContainText("Fill in this request before exporting");
   await expect(page.locator("#export-check")).toBeHidden();
+  await expect(page.locator("#popover-comment")).toBeFocused();
+  expect(await page.evaluate(() => window.redpenTest.exports.length)).toBe(0);
+  await page.keyboard.press("Escape");
+  await page.locator("#comment").fill("移除側欄的顏色標記。");
   await page.getByRole("button", { name: "Text", exact: true }).click();
   await page.mouse.click(...Object.values(await position(page, 680, 400)) as [number, number]);
   await page.locator("#display-text").fill("新增 tooltip");
@@ -171,11 +173,36 @@ test("export check focuses an empty general request in the sidebar", async ({ pa
   await page.locator("#canvas").focus();
   await page.getByRole("button", { name: "Hide requests", exact: true }).click();
   await page.getByRole("button", { name: "Export for Agent", exact: true }).click();
-  await page.locator("#export-check").getByRole("button", { name: /General request/ }).click();
+  await expect(page.locator("#export-check")).toBeHidden();
   await expect(page.locator("#comment")).toBeFocused();
   await expect(page.locator(".item-card.flash")).toHaveCount(1);
   await page.keyboard.type("整體字級放大");
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Export for Agent", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.redpenTest.exports.length)).toBe(1);
+});
+
+/** With exactly one empty note, Export skips the list and jumps straight to it, even when it is off screen. */
+test("export jumps straight to a single empty note, focuses it and flashes it", async ({ page }) => {
+  await drag(page, await position(page, 60, 80), await position(page, 200, 170));
+  await page.locator("#comment").fill("已填寫");
+  await drag(page, await position(page, 900, 600), await position(page, 1040, 690));
+  await page.locator("#canvas").focus();
+  for (let step = 0; step < 6; step++) await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+  await expect(page.locator(".comment-marker").nth(1)).toBeHidden();
+  if (process.env.REDPEN_SHOTS) await page.screenshot({ path: `${process.env.REDPEN_SHOTS}/5-single-before-export.png` });
+  await page.getByRole("button", { name: "Export for Agent", exact: true }).click();
   await expect(page.locator("#export-check")).toBeHidden();
+  await expect(page.locator(".comment-marker").nth(1)).toBeVisible();
+  await expect(page.locator("#popover-title")).toHaveText(/^2 · /);
+  await expect(page.locator("#popover-comment")).toBeFocused();
+  await expect(page.locator("#canvas")).toHaveAttribute("data-flashing", /.+/);
+  if (process.env.REDPEN_SHOTS) await page.screenshot({ path: `${process.env.REDPEN_SHOTS}/6-single-after-export.png` });
+  await expect(page.locator("#canvas")).not.toHaveAttribute("data-flashing", /.+/, { timeout: 2500 });
+  expect(await page.evaluate(() => window.redpenTest.exports.length)).toBe(0);
+  await page.keyboard.type("右下角改成圓角"); await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Export for Agent", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.redpenTest.exports.length)).toBe(1);
 });
 
 /** Exercise actual key events: filling a field alone misses canvas shortcut collisions. */
