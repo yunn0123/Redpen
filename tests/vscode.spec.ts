@@ -127,7 +127,7 @@ test("VS Code opens a draft, saves comments, undoes changes, and writes an agent
       const clipboard = new DataTransfer(); clipboard.items.add(new File([bytes], "clipboard.png", { type: "image/png" }));
       document.getElementById("canvas")!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: clipboard, bubbles: true, cancelable: true }));
     }, screenshot().toString("base64"));
-    await expect(frame!.locator("#filename")).toContainText("800 × 600 · Autosaved");
+    await expect(frame!.locator("#filename")).toContainText("800 × 600, Autosaved");
     expect(await app.evaluate(() => (globalThis as any).redpenDialogRequests)).toEqual(["save"]);
     await frame!.getByRole("button", { name: "Show requests", exact: true }).click();
     await frame!.getByRole("button", { name: "Fit to view", exact: true }).click();
@@ -178,7 +178,7 @@ test("VS Code opens a draft, saves comments, undoes changes, and writes an agent
     await frame!.getByRole("button", { name: "Export for Agent", exact: true }).click();
     await expect(frame!.getByRole("status")).toContainText("Exported one SVG");
     const handoff = await readFile(pastedTarget, "utf8");
-    expect(handoff).toContain("Component note · Tooltip"); expect(handoff).toContain("Font size: 24 px");
+    expect(handoff).toContain("Component note: Tooltip"); expect(handoff).toContain("Font size: 24 px");
     const imported = readRedpenSvg(handoff);
     expect(imported.project.items.some(item => item.x < 0)).toBe(true);
     expect(imported.project.items[2]).toMatchObject({ kind: "image", width: 80, height: 120, rotation: 90, flipX: true });
@@ -200,7 +200,7 @@ test("VS Code opens a draft, saves comments, undoes changes, and writes an agent
     }).toBeTruthy();
     await frame!.getByRole("button", { name: "Show requests", exact: true }).click();
     await frame!.locator(".item-card").first().click();
-    await expect(frame!.locator("#selection-title")).toContainText("Component note · Tooltip");
+    await expect(frame!.locator("#selection-title")).toContainText("Component note: Tooltip");
     await expect(frame!.locator("#comment")).toHaveValue("直接貼圖後新增 tooltip。");
     await window.screenshot({ path: "test-results-native/vscode-preview.png" });
     await frame!.getByRole("button", { name: "Collapse drawing tools", exact: true }).click();
@@ -312,7 +312,7 @@ test("Recent lists drafts across workspace caches and previews without changing 
       for (const candidate of window.frames()) { try { if (await candidate.locator("#filename").count()) { frame = candidate; return true; } } catch {} }
       return false;
     }, { timeout: 20_000 }).toBe(true);
-    await expect(frame.locator("#filename")).toContainText("800 × 600 · Autosaved");
+    await expect(frame.locator("#filename")).toContainText("800 × 600, Autosaved");
     expect(JSON.parse(await readFile(join(legacy, "canvas-legacy.redpen.json"), "utf8")).image).toBe("screen.png");
     await frame.locator("#toggle-sidebar").click(); await frame.locator("#add-comment").click();
     await frame.locator("#comment").fill("從另一個工作區繼續編輯"); await frame.locator("#comment").press("Enter");

@@ -111,7 +111,7 @@ export function exportSvg(input: Project, source: string, width: number, height:
   let cursor = top + 30;
   const notes: string[] = [];
   for (const [index, item] of project.items.entries()) {
-    const label = item.component ? `Component note · ${item.component}` : kindNames[item.kind];
+    const label = item.component ? `Component note: ${item.component}` : kindNames[item.kind];
     notes.push(`<g id="annotation-${item.id}"${item.kind === "comment" ? "" : ` data-target="item-${item.id}"`}><title>${xml(item.comment)}</title>`);
     const content = [`${index + 1}. ${label}`, item.kind === "comment" ? "No specific location" : `x=${Math.round(item.x)}, y=${Math.round(item.y)}, w=${Math.round(item.width)}, h=${Math.round(item.height)}`];
     if (item.text && item.text !== "placeholder") content.push(`Text / icon: ${item.text}`);

@@ -75,7 +75,7 @@ function scrollPattern(motion: MotionPreset): Preview {
   const stage = node("div", "preview-stage"); stage.setAttribute("aria-hidden", "true");
   let update: (progress: number) => void;
   if (motion.id === "horizontal-parallax") {
-    const back = node("div", "preview-parallax-back", "Background · Background · Background");
+    const back = node("div", "preview-parallax-back", "Background   Background   Background");
     const front = node("div", "preview-parallax-front", "Foreground     A     B     C"); stage.append(back, front);
     update = p => { back.style.transform = `translateX(${-56 * p}px)`; front.style.transform = `translateX(${-160 * p}px)`; };
   } else if (motion.id === "horizontal-gallery") {
@@ -102,7 +102,7 @@ function scrollPattern(motion: MotionPreset): Preview {
   slider.addEventListener("input", () => { const progress = Number(slider.value) / 100; output.textContent = `${slider.value}%`; element.dataset.progress = slider.value; update(progress); });
   element.append(stage, label, node("small", "preview-help", "Drag the slider to simulate section scrolling, in either direction."));
   if (reduced()) {
-    element.dataset.reduced = "true"; slider.disabled = true; output.textContent = "Static · reduced motion";
+    element.dataset.reduced = "true"; slider.disabled = true; output.textContent = "Static (reduced motion)";
   } else update(0);
   return { element };
 }
@@ -110,7 +110,7 @@ function scrollPattern(motion: MotionPreset): Preview {
 function marquee(motion: MotionPreset): Preview {
   const element = node("div", "motion-widget preview-marquee"), stage = node("div", "preview-stage");
   const track = node("div", "preview-ticker-track");
-  track.append(node("span", "preview-ticker-group", "Design · Build · Ship"), node("span", "preview-ticker-group", "Design · Build · Ship")); track.setAttribute("aria-hidden", "true"); stage.append(track);
+  track.append(node("span", "preview-ticker-group", "Design   Build   Ship"), node("span", "preview-ticker-group", "Design   Build   Ship")); track.setAttribute("aria-hidden", "true"); stage.append(track);
   const button = node("button", "", "Play marquee"); button.setAttribute("aria-label", "Play marquee");
   let animation: Animation | undefined, playing = false;
   button.addEventListener("click", () => {
@@ -125,7 +125,7 @@ function marquee(motion: MotionPreset): Preview {
   stage.addEventListener("mouseenter", () => animation?.pause()); stage.addEventListener("mouseleave", () => { if (playing) animation?.play(); });
   stage.tabIndex = 0; stage.setAttribute("aria-label", "Marquee preview; focus pauses movement");
   stage.addEventListener("focus", () => animation?.pause()); stage.addEventListener("blur", () => { if (playing) animation?.play(); });
-  if (reduced()) { button.disabled = true; button.textContent = "Static · reduced motion"; }
+  if (reduced()) { button.disabled = true; button.textContent = "Static (reduced motion)"; }
   element.append(stage, button, node("small", "preview-help", "An opt-in loop. Hover or focus the preview to pause.")); return { element, dispose: () => { playing = false; animation?.cancel(); } };
 }
 

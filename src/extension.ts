@@ -117,7 +117,7 @@ class RedpenEditor implements vscode.CustomTextEditorProvider {
         try {
           const project = parseProject(await readCanvas(uri));
           const images = project.backgrounds?.length ?? (project.image ? 1 : 0);
-          detail = `${images} background images · ${project.items.length} objects`;
+          detail = `${images} background images, ${project.items.length} objects`;
           const asset = project.backgrounds?.[0]?.asset ?? project.image;
           if (asset) {
             const image = vscode.Uri.joinPath(directory, asset);
@@ -137,7 +137,7 @@ class RedpenEditor implements vscode.CustomTextEditorProvider {
     if (!drafts.length) { void vscode.window.showInformationMessage("redpen: No saved canvases found."); return; }
     const picker = vscode.window.createQuickPick<(typeof drafts)[number]>();
     picker.title = "redpen: Open Recent Canvas";
-    picker.placeholder = "All saved canvases · Newest saved first · Use the preview button to view a background";
+    picker.placeholder = "All saved canvases, newest first. Use the preview button to view a background";
     picker.ignoreFocusOut = true;
     picker.matchOnDetail = true; picker.matchOnDescription = true;
     picker.items = drafts;

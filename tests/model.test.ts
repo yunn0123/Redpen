@@ -72,7 +72,7 @@ test("SVG carries independent layers, escaped text and a recoverable source with
   const svg = exportSvg(project, source, 800, 600);
   assert.equal((svg.match(/inkscape:groupmode="layer"/g) ?? []).length, 3);
   for (const name of ["original", "modified", "annotations"]) assert.ok(svg.includes(`id="${name}"`));
-  assert.ok(svg.includes("Component note · Tooltip")); assert.ok(svg.includes("&lt;script&gt;"));
+  assert.ok(svg.includes("Component note: Tooltip")); assert.ok(svg.includes("&lt;script&gt;"));
   assert.ok(!svg.includes("<script>"));
   assert.deepEqual(readRedpenSvg(svg), { project, source });
   assert.match(svg, /<metadata id="redpen-draft">/);

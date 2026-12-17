@@ -89,6 +89,8 @@ aside { width: 100%; height: calc(100vh - 78px); overflow-y: auto; padding: var(
 #inspector { border-bottom: 1px solid var(--rp-border); padding: var(--rp-space-1) 0 var(--rp-space-4); margin-bottom: var(--rp-space-3); }
 .inspector-heading { display: flex; align-items: center; justify-content: space-between; margin: 0 0 var(--rp-space-3); }
 .inspector-heading strong { font-size: var(--rp-text-sm); font-weight: var(--rp-weight-semibold); }
+/* Item numbers sit in a small badge instead of a separator character. */
+.title-index { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 18px; margin-right: var(--rp-space-2); padding: 0 5px; border: 1px solid var(--rp-border); border-radius: var(--rp-radius-xs); background: var(--rp-well); color: var(--rp-fg-muted); font-size: 10px; font-weight: var(--rp-weight-semibold); font-variant-numeric: tabular-nums; vertical-align: 1px; }
 .danger { width: var(--rp-control-sm); padding: 0; color: var(--rp-fg-muted); }
 .danger:hover:not(:disabled) { color: var(--rp-danger); background: var(--rp-danger-soft); }
 .danger svg { width: 15px; height: 15px; }

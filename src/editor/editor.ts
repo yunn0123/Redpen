@@ -36,7 +36,7 @@ app.innerHTML = `
     <div class="zoom-controls"><button id="zoom-out" aria-label="Zoom out">${icon("minus")}</button><span id="zoom" aria-live="polite">100%</span><button id="zoom-in" aria-label="Zoom in">${icon("plus")}</button><span class="divider"></span><button id="fit" title="Fit to view (0)" aria-label="Fit to view">${icon("fit")}</button></div>
   <div id="comment-markers" aria-label="Canvas comments"></div>
     <section id="comment-popover" role="dialog" aria-modal="false" aria-labelledby="popover-title" hidden>
-      <div class="popover-heading"><strong id="popover-title" role="button" tabindex="0" aria-label="Move comment" title="Drag to move · Arrow keys to move"></strong><button id="popover-close" aria-label="Close comment">${icon("close")}</button></div>
+      <div class="popover-heading"><strong id="popover-title" role="button" tabindex="0" aria-label="Move comment" title="Drag or use arrow keys to move"></strong><button id="popover-close" aria-label="Close comment">${icon("close")}</button></div>
       <label for="popover-comment">Request<textarea id="popover-comment" maxlength="8000" rows="2" placeholder="Describe what should change…"></textarea></label>
       <div id="popover-references" class="reference-list"></div>
       <div class="request-actions">${action("popover-add-library", "Components & motions", "components")}${action("popover-add-reference", "Add reference image", "image")}${action("popover-details", "More options", "sidebar")}</div>
@@ -45,15 +45,15 @@ app.innerHTML = `
     <section id="inspector" hidden><div class="inspector-heading"><strong id="selection-title"></strong><button id="delete" class="danger" title="Delete object" aria-label="Delete object">${icon("trash")}</button></div>
       <div id="image-actions" hidden><button id="rotate-image">Rotate 90°</button><button id="flip-image-x">Flip horizontal</button><button id="flip-image-y">Flip vertical</button></div>
       <label id="text-label" hidden>Display text<input id="display-text" maxlength="2000"></label>
-      <label id="font-label" hidden>Font size · ⌘/Ctrl + / −<input id="font-size" type="number" min="8" max="200" step="2" value="22"></label>
-      <label id="stamp-label" hidden>Icon<select id="stamp"><option value="placeholder">Gray circle · Icon placeholder</option><option value="+">＋ Add</option><option value="✓">✓ Done</option><option value="×">× Close</option><option value="!">! Alert</option><option value="?">? Help</option><option value="★">★ Star</option>${iconLibrary.map(entry => `<option value="icon:${entry.id}">${entry.name}</option>`).join("")}</select></label>
+      <label id="font-label" hidden>Font size (⌘/Ctrl + / −)<input id="font-size" type="number" min="8" max="200" step="2" value="22"></label>
+      <label id="stamp-label" hidden>Icon<select id="stamp"><option value="placeholder">Gray circle (icon placeholder)</option><option value="+">＋ Add</option><option value="✓">✓ Done</option><option value="×">× Close</option><option value="!">! Alert</option><option value="?">? Help</option><option value="★">★ Star</option>${iconLibrary.map(entry => `<option value="icon:${entry.id}">${entry.name}</option>`).join("")}</select></label>
       <section id="sketch-panel" hidden><label>Sketch an icon<canvas id="sketch" width="200" height="160" aria-label="Icon sketch area"></canvas></label><button id="sketch-clear">Clear strokes</button><small>You can also describe the icon in the request below.</small></section>
       <div class="request-heading"><label for="comment">Request</label><label id="color-label" title="Object color"><span class="sr-only">Color</span><input id="color" type="color" value="#f35e5e" aria-label="Object color"></label></div><textarea id="comment" aria-describedby="save-hint" maxlength="8000" rows="5" placeholder="For example: Show a + button on hover. Clicking it adds an editable item."></textarea>
       <div id="component-field" class="attachment-field" hidden><span id="component-summary" class="field-hint"></span>${action("change-component", "Change component", "edit")}${action("remove-component", "Remove component", "close")}</div>
       <div id="motion-field" class="attachment-field" hidden><span id="motion-summary" class="field-hint"></span>${action("change-motion", "Change motion", "edit")}${action("remove-motion", "Remove motion", "close")}</div>
       <div id="references" class="reference-list"></div><div class="request-actions">${action("add-motion", "Components & motions", "components")}${action("add-reference", "Add reference image", "image")}</div>
     </section><div id="item-list"></div><div id="notes-empty"><span>01</span><p>Give every change a place</p><small>Use Annotate, or select an object on the canvas.</small></div>
-    <span id="filename" class="sr-only">Original preserved · Export when ready</span></aside></main>
+    <span id="filename" class="sr-only">Original preserved. Export when ready.</span></aside></main>
   <dialog id="image-dialog" aria-labelledby="image-dialog-title"><div class="library-heading"><h2 id="image-dialog-title">Add an image</h2><button id="image-dialog-close" aria-label="Close image dialog">${icon("close")}</button></div><p>Drop an image here or paste with ⌘ V / Ctrl V. You can move, rotate, and flip it on the canvas.</p><button id="image-file-open" class="primary">Choose an image file</button><input id="image-file" type="file" accept="image/png,image/jpeg,image/webp" hidden></dialog>
   <dialog id="library" aria-labelledby="library-title"><div class="library-heading"><h2 id="library-title"></h2><button id="library-close" aria-label="Close library">${icon("close")}</button></div><div class="library-tabs" role="tablist" aria-label="Library category"><button id="tab-components" role="tab" aria-selected="true" aria-controls="library-results">Components</button><button id="tab-motion" role="tab" aria-selected="false" aria-controls="library-results" tabindex="-1">Motion</button></div><p id="library-help" class="field-hint"></p><label id="motion-category-label" hidden>Motion category<select id="motion-category" aria-label="Motion category"><option value="All">All patterns</option><option value="Interactive">Interactive components</option><option value="Scroll">Scroll-linked effects</option><option value="Basic">Basic effects</option></select></label><input id="library-search" type="search" aria-label="Search components" placeholder="Search by name or purpose"><div id="library-results" role="tabpanel" aria-labelledby="tab-components"></div></dialog>
   <dialog id="settings" aria-labelledby="settings-title"><div class="library-heading"><h2 id="settings-title">Settings</h2><div class="settings-heading-actions">${action("copy-prompt", "Copy handoff prompt", "copy")}<button id="settings-close" aria-label="Close settings">${icon("close")}</button></div></div><label>Copy handoff prompt<textarea id="handoff-prompt" maxlength="4000" rows="7"></textarea></label><p>Use {svgPath} for the exported SVG path. If omitted, the path is appended automatically.</p><div class="settings-actions"><button id="settings-reset">Reset to default</button><button id="settings-save" class="primary">Save</button></div><hr><p>Drag toolbar buttons to reorder within their group, or focus a button and press Alt+Arrow keys. Your order is remembered.</p><button id="reset-toolbar">Reset toolbar order</button><hr><p>Export a single SVG with original, modified, and annotations layers. Use Import to reopen an SVG exported by redpen.</p></dialog>
@@ -62,6 +62,12 @@ app.innerHTML = `
   <input id="reference-file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
   <dialog id="reference-preview" aria-labelledby="reference-preview-title"><div class="library-heading"><h2 id="reference-preview-title"></h2><button id="reference-preview-close" aria-label="Close reference preview">${icon("close")}</button></div><img id="reference-preview-image" alt=""></dialog>
   <div id="toast" role="status" aria-live="polite" hidden></div>`;
+
+/** Show an item number as a small badge before its name; both parts stay plain text. */
+function titled(target: HTMLElement, number: string, name: string): void {
+  const badge = document.createElement("span"); badge.className = "title-index"; badge.textContent = number;
+  target.replaceChildren(badge, document.createTextNode(name));
+}
 
 /** Resolve a fixed editor element once its template has been mounted. */
 function el<T extends HTMLElement = HTMLElement>(id: string): T { return document.getElementById(id) as T; }
@@ -133,7 +139,7 @@ function toast(message: string): void {
 }
 
 function saveStatus(state: "saving" | "saved" | "unsaved" | "error"): void {
-  const label = state === "saving" ? "Saving…" : state === "saved" ? "Saved" : state === "error" ? "Save failed — keep this tab open" : "Unsaved changes · ⌘/Ctrl S to save";
+  const label = state === "saving" ? "Saving…" : state === "saved" ? "Saved" : state === "error" ? "Save failed — keep this tab open" : "Unsaved changes. Press ⌘/Ctrl S to save";
   const status = el("save-status"); status.innerHTML = icon(state === "saving" ? "saving" : state === "saved" ? "saved" : "save");
   status.dataset.state = state; status.title = label; status.setAttribute("aria-label", label); el("save-hint").textContent = label;
 }
@@ -252,7 +258,7 @@ function renderMotionLibrary(query: string): void {
     card.dataset.motion = motion.id;
     const widget = createMotionPreview(motion);
     if (widget.dispose) motionCleanups.push(widget.dispose);
-    const timing = document.createElement("small"); timing.textContent = `${motion.category} · ${motion.duration ? `${motion.duration}ms` : "Scroll-linked, no fixed duration"}`;
+    const timing = document.createElement("small"); timing.textContent = `${motion.category}, ${motion.duration ? `${motion.duration}ms` : "Scroll-linked, no fixed duration"}`;
     const trigger = document.createElement("small"); trigger.textContent = motion.trigger;
     const preview = document.createElement("button"); preview.textContent = widget.label ?? "Play preview"; preview.setAttribute("aria-label", `Preview ${motion.name}`);
     if (widget.play) preview.addEventListener("click", widget.play);
@@ -474,7 +480,7 @@ function renderComments(): void {
   const item = items.find(entry => entry.id === popoverId);
   if (!item) { popoverId = undefined; el("comment-popover").hidden = true; }
   else {
-    el("popover-title").textContent = `${items.indexOf(item) + 1} · ${item.component ?? kindNames[item.kind]}`;
+    titled(el("popover-title"), String(items.indexOf(item) + 1), item.component ?? kindNames[item.kind]);
     if (document.activeElement !== el("popover-comment")) el<HTMLTextAreaElement>("popover-comment").value = item.comment;
   }
   renderReferences("popover-references", "popover-add-reference", item);
@@ -488,14 +494,14 @@ function renderInspector(): void {
   el("notes-empty").hidden = Boolean(project?.items.length);
   el("inspector").hidden = !item;
   el("selection-summary").hidden = selectedIds.size < 2;
-  el("selection-summary").textContent = `${selectedIds.size} objects selected · Drag to move, ⌘/Ctrl-click to deselect`;
+  el("selection-summary").textContent = `${selectedIds.size} objects selected. Drag to move, ⌘/Ctrl-click to deselect.`;
   el("delete-many").hidden = selectedIds.size < 2;
   el("background-actions").hidden = !backgroundSelected;
   el<HTMLButtonElement>("add-comment").disabled = !screenshot;
   el("image-actions").hidden = !item || !["image", "crop"].includes(item.kind);
   if (item) {
     const index = project!.items.indexOf(item) + 1;
-    el("selection-title").textContent = `${String(index).padStart(2, "0")} · ${item.component ? `Component note · ${item.component}` : kindNames[item.kind]}`;
+    titled(el("selection-title"), String(index).padStart(2, "0"), item.component ? `Component note: ${item.component}` : kindNames[item.kind]);
     el<HTMLTextAreaElement>("comment").value = item.comment;
     el<HTMLInputElement>("display-text").value = item.text;
     el<HTMLInputElement>("color").value = item.color;
@@ -525,7 +531,7 @@ function renderInspector(): void {
     number.append(digits); number.insertAdjacentHTML("beforeend", icon(entry.kind === "comment" ? "note" : entry.kind));
     const content = document.createElement("span");
     const title = document.createElement("strong");
-    title.textContent = entry.component ? `Component note · ${entry.component}` : kindNames[entry.kind];
+    title.textContent = entry.component ? `Component note: ${entry.component}` : kindNames[entry.kind];
     const summary = document.createElement("small");
     summary.textContent = entry.comment || iconLibrary.find(icon => `icon:${icon.id}` === entry.text)?.name || entry.text || "Click to add a request";
     content.append(title, summary);
@@ -697,7 +703,7 @@ function setTool(next: Tool): void {
   document.querySelectorAll<HTMLButtonElement>("[data-tool]").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.tool === tool)));
   canvas.style.cursor = tool === "pan" ? "grab" : tool === "select" ? "default" : "crosshair";
   const hints: Record<Tool, string> = {
-    select: "Drag to select · ⌘/Ctrl-click to toggle · Delete to remove · Double-click a background to replace or delete it", pan: "Drag to pan · ⌘/Ctrl + scroll to zoom",
+    select: "Drag to select, ⌘/Ctrl-click to toggle, Delete to remove. Double-click a background to replace or delete it.", pan: "Drag to pan. ⌘/Ctrl + scroll to zoom.",
     note: "Draw a region and describe what you want to change", cover: "Draw a cover, then choose its fill color", crop: "Select a region of the original, then drag the copy to a new position",
     image: "Add an image object", comment: "A general request without a specific location",
     arrow: "Drag an arrow to point to a location or show movement", text: "Click to add text", stamp: "Click to add a placeholder, then describe or sketch the icon in the sidebar", outline: "Draw an outline to highlight an area; no annotation needed",
@@ -1039,7 +1045,7 @@ window.addEventListener("message", async event => {
       selectedIds = new Set([...selectedIds].filter(id => project!.items.some(item => item.id === id)));
       selectedId = selectedIds.size === 1 ? [...selectedIds][0] : undefined;
       el("restoring").hidden = true;
-      el("empty").hidden = true; el("filename").textContent = `${screenshot!.naturalWidth} × ${screenshot!.naturalHeight} · ${message.scratch ? "Autosaved" : "Local draft"}`;
+      el("empty").hidden = true; el("filename").textContent = `${screenshot!.naturalWidth} × ${screenshot!.naturalHeight}, ${message.scratch ? "Autosaved" : "Local draft"}`;
       el<HTMLButtonElement>("export").disabled = exporting;
       // An acknowledgement confirms the optimistic edit; rebuilding here could interrupt the next gesture.
       if (message.ack === undefined || !same) render();
