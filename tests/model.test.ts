@@ -1,7 +1,7 @@
 /** Guard document trust boundaries, zoom-independent geometry, and exported user intent. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addBackground, replaceBackground, setBackgrounds, projectBackgrounds, BACKGROUND_GAP, agentMarkdown, attachReference, parseProject, projectAssets, selectionRect, type Project } from "../src/model";
+import { addBackground, replaceBackground, setBackgrounds, projectBackgrounds, moveBackground, backgroundOwner, nextBackgroundPosition, rectsOverlap, BACKGROUND_GAP, agentMarkdown, attachReference, parseProject, projectAssets, selectionRect, type Item, type Project } from "../src/model";
 import { exportSvg, readRedpenSvg } from "../src/svg";
 
 /** Supply one valid note so each test changes only the boundary it checks. */
@@ -316,6 +316,56 @@ test("multiple fixed backgrounds keep spacing, annotation coordinates, crop asse
   assert.equal(project.items[2].asset, undefined);
 });
 
+
+test("pasted backgrounds wrap after four per row without overlapping, even with mixed sizes", () => {
+  const sizes = [[1200, 800], [390, 844], [400, 900], [300, 300], [800, 1600], [500, 200], [640, 480], [1000, 100], [200, 2000]];
+  let project: Project = { version: 1, image: "s0.png", items: [] };
+  sizes.slice(1).forEach(([width, height], index) => { project = addBackground(project, `s${index + 1}.png`, width, height, 1200, 800, `screen-${index + 1}`); });
+  const backgrounds = project.backgrounds!;
+  assert.deepEqual(backgrounds.map(background => [background.x, background.y]), [
+    [0, 0], [1200 + BACKGROUND_GAP, 0], [1200 + 390 + 2 * BACKGROUND_GAP, 0], [1200 + 390 + 400 + 3 * BACKGROUND_GAP, 0],
+    [0, 900 + BACKGROUND_GAP], [800 + BACKGROUND_GAP, 900 + BACKGROUND_GAP], [800 + 500 + 2 * BACKGROUND_GAP, 900 + BACKGROUND_GAP], [800 + 500 + 640 + 3 * BACKGROUND_GAP, 900 + BACKGROUND_GAP],
+    [0, 900 + BACKGROUND_GAP + 1600 + BACKGROUND_GAP],
+  ]);
+  for (const [i, a] of backgrounds.entries()) for (const b of backgrounds.slice(i + 1)) assert.ok(!rectsOverlap(a, b), `${a.id} overlaps ${b.id}`);
+  // A legacy single long row continues on a new row below it instead of stretching further right.
+  const legacy: Project = { version: 1, image: "a.png", items: [], backgrounds: Array.from({ length: 6 }, (_, i) => ({ id: `l${i}`, asset: "a.png", x: i * 500, y: 0, width: 400, height: 300 })) };
+  assert.deepEqual(addBackground(legacy, "b.png", 100, 100, 400, 300, "new").backgrounds!.at(-1), { id: "new", asset: "b.png", x: 0, y: 300 + BACKGROUND_GAP, width: 100, height: 100 });
+  // A moved screen sitting in the next slot forces a new row rather than an overlap.
+  const blocked = [{ id: "a", asset: "a.png", x: 0, y: 0, width: 100, height: 100 }, { id: "b", asset: "a.png", x: 150, y: 50, width: 400, height: 400 }, { id: "c", asset: "a.png", x: 0, y: 500, width: 100, height: 100 }];
+  assert.deepEqual(nextBackgroundPosition(blocked, 50, 50), { x: 100 + BACKGROUND_GAP, y: 500 });
+  blocked[2].y = 0; blocked[2].x = -200;
+  assert.deepEqual(nextBackgroundPosition(blocked, 300, 100), { x: -200, y: 450 + BACKGROUND_GAP });
+});
+
+test("moving a background carries the annotations centered on it and rejects overlaps", () => {
+  const backgrounds = [{ id: "one", asset: "one.png", x: 0, y: 0, width: 400, height: 300 }, { id: "two", asset: "two.png", x: 464, y: 0, width: 400, height: 300 }];
+  const item = (id: string, kind: Item["kind"], x: number, y: number, width: number, height: number, extra: Partial<Item> = {}): Item => ({ id, kind, x, y, width, height, color: "#ff0000", text: "", comment: "c", ...extra });
+  const project: Project = { version: 1, image: "one.png", backgrounds, items: [
+    item("note", "note", 500, 20, 100, 50), item("arrow", "arrow", 600, 200, -80, -40), item("cover", "cover", 700, 100, 30, 30),
+    item("crop", "crop", 480, 150, 40, 40, { asset: "two.png", source: { x: 10, y: 10, width: 40, height: 40 } }),
+    item("stays", "note", 10, 10, 50, 50), item("between", "arrow", 380, 100, 100, 0), item("general", "comment", 0, 0, 1, 1),
+  ] };
+  assert.equal(backgroundOwner(backgrounds, project.items[5]), undefined);
+  assert.equal(backgroundOwner(backgrounds, project.items[1])?.id, "two");
+  const moved = moveBackground(project, "two", 0, 364, 400, 300);
+  assert.deepEqual(moved.backgrounds![1], { ...backgrounds[1], x: 0, y: 364 });
+  for (const id of ["note", "arrow", "cover", "crop"]) {
+    const before = project.items.find(entry => entry.id === id)!, after = moved.items.find(entry => entry.id === id)!;
+    assert.deepEqual(after, { ...before, x: before.x - 464, y: before.y + 364 });
+  }
+  for (const id of ["stays", "between", "general"]) assert.deepEqual(moved.items.find(entry => entry.id === id), project.items.find(entry => entry.id === id));
+  assert.match(agentMarkdown(moved, { width: 864, height: 664 }), /Position: x=36, y=384, w=100, h=50/);
+  const source = "data:image/png;base64,AAAA";
+  const svg = exportSvg(moved, source, 400, 300, { "two.png": { data: source, width: 400, height: 300 } });
+  assert.match(svg, /data-background="two"[^>]* x="0" y="364"/);
+  assert.deepEqual(readRedpenSvg(svg).project, moved);
+  assert.throws(() => moveBackground(project, "two", 300, 100, 400, 300), /cannot overlap/);
+  assert.doesNotThrow(() => moveBackground(project, "two", 400, 0, 400, 300));
+  // A legacy single-screen draft gains explicit backgrounds only when moved.
+  const legacy: Project = { version: 1, image: "one.png", items: [item("n", "note", 10, 10, 20, 20)] };
+  assert.deepEqual(moveBackground(legacy, "background", 50, 60, 400, 300), { ...legacy, backgrounds: [{ id: "background", asset: "one.png", x: 50, y: 60, width: 400, height: 300 }], items: [{ ...legacy.items[0], x: 60, y: 70 }] });
+});
 
 test("a lone remaining offset background exports without empty space back to the origin", () => {
   const project: Project = { version: 1, image: "screen.png", items: [], backgrounds: [{ id: "remaining", asset: "screen.png", x: 12000, y: 5000, width: 800, height: 600 }] };

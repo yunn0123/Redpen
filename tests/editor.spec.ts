@@ -906,6 +906,55 @@ test("pasted backgrounds keep a gap and stay fixed; cross-screen notes survive d
   expect(await page.evaluate(() => window.redpenTest.project.backgrounds)).toEqual([original[0], original[2]]);
 });
 
+test("pasted backgrounds wrap four per row; a selected background drags with its annotations and never overlaps", async ({ page }) => {
+  for (let index = 0; index < 5; index++) await pasteRaster(page, 390, 844);
+  await expect.poll(() => page.evaluate(() => window.redpenTest.project.backgrounds?.length)).toBe(6);
+  const layout = await page.evaluate(() => window.redpenTest.project.backgrounds!);
+  expect(layout.map(image => [image.x, image.y])).toEqual([[0, 0], [1264, 0], [1718, 0], [2172, 0], [0, 908], [454, 908]]);
+  await page.locator('[data-tool="note"]').click();
+  await drag(page, await canvasPosition(page, 1300, 100), await canvasPosition(page, 1450, 250));
+  await page.locator("#comment").fill("跟著第二張移動");
+  await page.locator('[data-tool="note"]').click();
+  await drag(page, await canvasPosition(page, 100, 100), await canvasPosition(page, 300, 250));
+  await page.locator("#comment").fill("留在第一張");
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  const before = await page.evaluate(() => window.redpenTest.project.items);
+  // An unselected background still starts marquee selection instead of moving.
+  await drag(page, await canvasPosition(page, 1600, 700), await canvasPosition(page, 1640, 760));
+  expect(await page.evaluate(() => window.redpenTest.project.backgrounds)).toEqual(layout);
+  const grab = await canvasPosition(page, 1600, 700); await page.mouse.dblclick(grab.x, grab.y);
+  await expect(page.locator("#background-hint")).toContainText("Drag it to move");
+  // Dropping onto the neighbouring screen is flagged while dragging and snaps back on release.
+  const blocked = await canvasPosition(page, 1800, 700);
+  await page.mouse.move(grab.x, grab.y); await page.mouse.down(); await page.mouse.move(blocked.x, blocked.y, { steps: 8 });
+  await expect(page.locator("#canvas")).toHaveAttribute("data-background-blocked", "true");
+  await page.mouse.up();
+  await expect(page.locator("#toast")).toContainText("cannot overlap");
+  expect(await page.evaluate(() => window.redpenTest.project.backgrounds)).toEqual(layout);
+  expect(await page.evaluate(() => window.redpenTest.project.items)).toEqual(before);
+  // Move the second screen into the free space of the second row.
+  await drag(page, grab, await canvasPosition(page, 1600 - 264, 700 + 908));
+  await expect.poll(() => page.evaluate(() => window.redpenTest.project.backgrounds![1])).not.toEqual(layout[1]);
+  const moved = await page.evaluate(() => window.redpenTest.project);
+  const dx = moved.backgrounds![1].x - layout[1].x, dy = moved.backgrounds![1].y - layout[1].y;
+  expect(Math.abs(dx + 264)).toBeLessThan(6); expect(Math.abs(dy - 908)).toBeLessThan(6);
+  expect(moved.items[0]).toEqual({ ...before[0], x: before[0].x + dx, y: before[0].y + dy });
+  expect(moved.items[1]).toEqual(before[1]);
+  for (const [i, a] of moved.backgrounds!.entries()) for (const b of moved.backgrounds!.slice(i + 1))
+    expect(a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height).toBe(false);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.redpenTest.project.backgrounds)).toEqual(layout);
+  expect(await page.evaluate(() => window.redpenTest.project.items)).toEqual(before);
+  await page.getByRole("button", { name: "Redo", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.redpenTest.project.backgrounds![1])).toEqual(moved.backgrounds![1]);
+  await page.getByRole("button", { name: "Export for Agent", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.redpenTest.exports.length)).toBe(1);
+  const svg = await page.evaluate(() => window.redpenTest.exports[0].svg);
+  expect(svg).toContain(`data-background="${moved.backgrounds![1].id}" href="#asset-0" x="${moved.backgrounds![1].x}" y="${moved.backgrounds![1].y}"`);
+  await page.reload();
+  expect(await page.evaluate(() => window.redpenTest.project)).toEqual(moved);
+});
+
 test("copy regions use the selected background and replacing that background preserves notes and copied pixels", async ({ page }) => {
   await pasteRaster(page, 390, 844);
   await expect.poll(() => page.evaluate(() => window.redpenTest.project.backgrounds?.length)).toBe(2);

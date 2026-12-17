@@ -3,7 +3,7 @@ import Konva from "konva";
 import { motionLibrary } from "../motion";
 import { createMotionPreview } from "./motion-preview";
 import { toolbarOrder, type ToolbarOrder } from "../toolbar";
-import { DEFAULT_HANDOFF_PROMPT, MAX_IMAGE_BYTES, MAX_ITEMS, MAX_PIXELS, MAX_REFERENCES, kindNames, parseProject, projectBackgrounds, setBackgrounds, selectionRect, type Background, type Item, type Kind, type Project, type Rect } from "../model";
+import { DEFAULT_HANDOFF_PROMPT, MAX_IMAGE_BYTES, MAX_ITEMS, MAX_PIXELS, MAX_REFERENCES, backgroundOwner, kindNames, moveBackground, parseProject, projectBackgrounds, rectsOverlap, setBackgrounds, selectionRect, type Background, type Item, type Kind, type Project, type Rect } from "../model";
 import { iconLibrary, componentLibrary, toolbarIcons } from "./library";
 import { insertColor, rgbText, rgbToHex, type Rgb } from "../color";
 import "./editor.css";
@@ -51,7 +51,7 @@ app.innerHTML = `
       </div><button id="color-sample-close" aria-label="Close sampled color">${icon("close")}</button></div>
       <div class="color-sample-actions"><button id="insert-color" class="primary"></button><button id="apply-color" aria-label="Recolor selection" title="Recolor the selected annotation">${icon("eyedropper")}</button></div>
     </section>
-  </section><aside id="sidebar" aria-label="Requests" hidden><div class="aside-heading"><h2>Requests</h2><div class="request-heading-actions"><span id="save-status" role="img" aria-label="Saved" title="Saved">${icon("saved")}</span><span id="save-hint" class="sr-only" aria-live="polite">Saved</span><button id="add-comment" aria-label="Add general request" title="Add a request without a specific location">${icon("plus")}</button><span id="count">0</span></div></div><p id="selection-summary" hidden></p><button id="delete-many" hidden>Delete selected objects</button><section id="background-actions" hidden><p id="background-hint">Background selected. Its position is locked; annotations remain when replaced or deleted.</p><button id="replace-background">Replace background</button><button id="delete-background">Delete background</button></section>
+  </section><aside id="sidebar" aria-label="Requests" hidden><div class="aside-heading"><h2>Requests</h2><div class="request-heading-actions"><span id="save-status" role="img" aria-label="Saved" title="Saved">${icon("saved")}</span><span id="save-hint" class="sr-only" aria-live="polite">Saved</span><button id="add-comment" aria-label="Add general request" title="Add a request without a specific location">${icon("plus")}</button><span id="count">0</span></div></div><p id="selection-summary" hidden></p><button id="delete-many" hidden>Delete selected objects</button><section id="background-actions" hidden><p id="background-hint">Background selected. Drag it to move it together with its annotations; backgrounds cannot overlap. Annotations remain when it is replaced or deleted.</p><button id="replace-background">Replace background</button><button id="delete-background">Delete background</button></section>
     <section id="inspector" hidden><div class="inspector-heading"><strong id="selection-title"></strong><button id="delete" class="danger" title="Delete object" aria-label="Delete object">${icon("trash")}</button></div>
       <div id="image-actions" hidden><button id="rotate-image">Rotate 90°</button><button id="flip-image-x">Flip horizontal</button><button id="flip-image-y">Flip vertical</button></div>
       <label id="text-label" hidden>Display text<input id="display-text" maxlength="2000"></label>
@@ -644,7 +644,11 @@ function render(): void {
       flushFields(); cancelGesture(); selectItems([]); backgroundSelected = entry.id; showSidebar(true); render(); canvas.focus();
     });
     scene.add(background);
-    if (backgroundSelected === entry.id) arrowHandles.add(new Konva.Rect({ x: entry.x, y: entry.y, width: entry.width, height: entry.height, stroke: selectionColor(), strokeWidth: 2 / scene.scaleX(), listening: false }));
+    if (backgroundSelected === entry.id) {
+      const outline = new Konva.Rect({ x: entry.x, y: entry.y, width: entry.width, height: entry.height, stroke: selectionColor(), strokeWidth: 2 / scene.scaleX(), listening: false });
+      arrowHandles.add(outline);
+      dragBackground(background, entry, outline);
+    }
   }
   project.items.forEach((item, index) => {
     if (item.kind === "comment") return;
@@ -696,6 +700,40 @@ function render(): void {
   renderInspector(); renderComments(); layer.draw();
 }
 
+/**
+ * Only an already selected background drags, so plain drags on screens keep starting marquee selection.
+ * Owned annotations follow live; a drop that would overlap another background snaps back.
+ */
+function dragBackground(node: Konva.Image, entry: Background, outline: Konva.Rect): void {
+  if (tool !== "select" || space || fatal) return;
+  node.draggable(true);
+  node.on("mouseenter", () => { if (!space) canvas.style.cursor = "move"; });
+  node.on("mouseleave", () => { if (!pan) canvas.style.cursor = tool === "pan" ? "grab" : tool === "select" ? "default" : "crosshair"; });
+  let owned: Konva.Node[] = [];
+  node.on("dragstart", () => {
+    closePopover();
+    const all = backgrounds();
+    const ids = new Set(project!.items.filter(item => backgroundOwner(all, item)?.id === entry.id).map(item => item.id));
+    owned = scene.getChildren().filter(child => ids.has(child.id()));
+    owned.forEach(child => child.setAttr("dragOrigin", child.position()));
+  });
+  node.on("dragmove", () => {
+    const dx = node.x() - entry.x, dy = node.y() - entry.y;
+    owned.forEach(child => { const origin = child.getAttr("dragOrigin") as Point; child.position({ x: origin.x + dx, y: origin.y + dy }); });
+    const blocked = backgrounds().some(other => other.id !== entry.id && rectsOverlap(other, { ...entry, x: node.x(), y: node.y() }));
+    outline.setAttrs({ x: node.x(), y: node.y(), stroke: blocked ? "#e5484d" : "#5fd6bd", dash: blocked ? [8 / scene.scaleX(), 6 / scene.scaleX()] : [] });
+    node.opacity(blocked ? .55 : 1);
+    canvas.dataset.backgroundBlocked = String(blocked);
+    positionComments(); layer.batchDraw();
+  });
+  node.on("dragend", () => {
+    delete canvas.dataset.backgroundBlocked;
+    if (!project || !screenshot || fatal) return;
+    try { project = moveBackground(project, entry.id, node.x(), node.y(), screenshot.naturalWidth, screenshot.naturalHeight); commit(); }
+    catch { toast("Backgrounds cannot overlap. The background moved back."); render(); }
+  });
+}
+
 /** Native double-click fires after pointer-up selection, so earlier marquee clicks cannot clear it. */
 canvas.addEventListener("dblclick", event => {
   if (tool !== "select" || fatal) return;
@@ -716,7 +754,7 @@ function setTool(next: Tool): void {
   document.querySelectorAll<HTMLButtonElement>("[data-tool]").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.tool === tool)));
   canvas.style.cursor = tool === "pan" ? "grab" : tool === "select" ? "default" : "crosshair";
   const hints: Record<Tool, string> = {
-    select: "Drag to select, ⌘/Ctrl-click to toggle, Delete to remove. Double-click a background to replace or delete it.", pan: "Drag to pan. ⌘/Ctrl + scroll to zoom.",
+    select: "Drag to select, ⌘/Ctrl-click to toggle, Delete to remove. Double-click a background to move, replace or delete it.", pan: "Drag to pan. ⌘/Ctrl + scroll to zoom.",
     note: "Draw a region and describe what you want to change", cover: "Draw a cover, then choose its fill color", crop: "Select a region of the original, then drag the copy to a new position",
     image: "Add an image object", comment: "A general request without a specific location",
     arrow: "Drag an arrow to point to a location or show movement", text: "Click to add text", stamp: "Click to add a placeholder, then describe or sketch the icon in the sidebar", outline: "Draw an outline to highlight an area; no annotation needed",
@@ -914,6 +952,8 @@ stage.on("mousedown touchstart", event => {
   if (tool === "pan" || space || mouse.button === 1) {
     event.evt.preventDefault(); pan = { start: stage.getPointerPosition()!, origin: scene.position() }; canvas.style.cursor = "grabbing"; el("color-loupe").hidden = true; return;
   }
+  // The selected background handles its own drag instead of starting a marquee.
+  if (tool === "select" && backgroundSelected && (event.target as Konva.Node).getAttr("backgroundId") === backgroundSelected) return;
   if (tool === "eyedropper") { event.evt.preventDefault(); flushFields(); pickColor(point); return; }
   if (tool === "select" && repeatTool && !mouse.metaKey && !mouse.ctrlKey && (event.target === stage || event.target.hasName("background"))) {
     setTool(repeatTool); selectItems([]); renderInspector();

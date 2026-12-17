@@ -120,10 +120,52 @@ export function setBackgrounds(project: Project, backgrounds: Background[]): Pro
   });
 }
 
+export const BACKGROUNDS_PER_ROW = 4;
+
+/** Edges may touch; only a positive shared area counts as overlap. */
+export function rectsOverlap(a: Rect, b: Rect): boolean {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+}
+
+/**
+ * Place the next pasted screen in rows of four. The row is the set of screens sharing the last screen's top edge,
+ * so moved or legacy layouts still continue predictably; a slot that would overlap falls back to a new row below everything.
+ */
+export function nextBackgroundPosition(backgrounds: Background[], width: number, height: number): { x: number; y: number } {
+  if (!backgrounds.length) return { x: 0, y: 0 };
+  const last = backgrounds[backgrounds.length - 1];
+  const row = backgrounds.filter(background => background.y === last.y);
+  if (row.length < BACKGROUNDS_PER_ROW) {
+    const slot = { x: Math.max(...row.map(background => background.x + background.width)) + BACKGROUND_GAP, y: last.y, width, height };
+    if (!backgrounds.some(background => rectsOverlap(background, slot))) return { x: slot.x, y: slot.y };
+  }
+  return { x: Math.min(...backgrounds.map(background => background.x)), y: Math.max(...backgrounds.map(background => background.y + background.height)) + BACKGROUND_GAP };
+}
+
 export function addBackground(project: Project, asset: string, width: number, height: number, sourceWidth: number, sourceHeight: number, id: string): Project {
   const backgrounds = projectBackgrounds(project, sourceWidth, sourceHeight);
-  const x = backgrounds.length ? Math.max(...backgrounds.map(background => background.x + background.width)) + BACKGROUND_GAP : 0;
-  return setBackgrounds(project, [...backgrounds, { id, asset, x, y: 0, width, height }]);
+  return setBackgrounds(project, [...backgrounds, { id, asset, ...nextBackgroundPosition(backgrounds, width, height), width, height }]);
+}
+
+/** An annotation belongs to the topmost background containing its center; general requests and off-screen objects belong to none. */
+export function backgroundOwner(backgrounds: Background[], item: Item): Background | undefined {
+  if (item.kind === "comment") return undefined;
+  const x = item.x + item.width / 2, y = item.y + item.height / 2;
+  return [...backgrounds].reverse().find(background => x >= background.x && x <= background.x + background.width && y >= background.y && y <= background.y + background.height);
+}
+
+/** Move one background with the annotations it owns, refusing any position that would overlap another background. */
+export function moveBackground(project: Project, id: string, x: number, y: number, sourceWidth: number, sourceHeight: number): Project {
+  const backgrounds = projectBackgrounds(project, sourceWidth, sourceHeight);
+  const target = backgrounds.find(background => background.id === id);
+  if (!target) throw new Error("Select a background image first.");
+  x = Math.round(x); y = Math.round(y);
+  const dx = x - target.x, dy = y - target.y;
+  const moved = { ...target, x, y };
+  if (backgrounds.some(background => background.id !== id && rectsOverlap(background, moved))) throw new Error("Backgrounds cannot overlap.");
+  const owned = new Set(project.items.filter(item => backgroundOwner(backgrounds, item)?.id === id).map(item => item.id));
+  return setBackgrounds({ ...project, items: project.items.map(item => owned.has(item.id) ? { ...item, x: item.x + dx, y: item.y + dy } : item) },
+    backgrounds.map(background => background.id === id ? moved : background));
 }
 
 export function replaceBackground(project: Project, id: string, asset: string, width: number, height: number, sourceWidth: number, sourceHeight: number): Project {
